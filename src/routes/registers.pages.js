@@ -3,6 +3,7 @@ const { requireAuth, requirePermission, getAllowedCountyIds } = require('../midd
 const { formatNairobi } = require('../utils/dates');
 const { asyncHandler } = require('../utils/apiResponse');
 const schoolsService = require('../modules/schools/schools.service');
+const teachersService = require('../modules/teachers/teachers.service');
 const countiesService = require('../modules/counties/counties.service');
 const settingsService = require('../modules/settings/settings.service');
 
@@ -38,6 +39,46 @@ router.get(
       filters: {
         search: req.query.search || '',
         county_id: req.query.county_id || '',
+        school_category_id: req.query.school_category_id || ''
+      },
+      formatNairobi
+    });
+  })
+);
+
+router.get(
+  '/teachers',
+  requireAuth,
+  requirePermission(['teachers:view', 'teachers:write']),
+  asyncHandler(async (req, res) => {
+    const allowedCountyIds = getAllowedCountyIds(req.user);
+    const canWrite = req.user.permissions.has('teachers:write');
+
+    const queryParams = {
+      ...req.query,
+      includeInactive:
+        req.query.includeInactive !== undefined ? req.query.includeInactive : canWrite ? '1' : '0'
+    };
+
+    const [teachersResult, schoolsResult, counties, categories] = await Promise.all([
+      teachersService.listTeachers({ queryParams, allowedCountyIds }),
+      schoolsService.listSchools({ queryParams: { limit: 100 }, allowedCountyIds }),
+      countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
+      settingsService.listSchoolCategories({ includeInactive: false })
+    ]);
+
+    return res.render('teachers', {
+      title: 'Central Teacher Register · RU RPF',
+      teachers: teachersResult.items,
+      meta: teachersResult.meta,
+      schools: schoolsResult.items,
+      counties,
+      categories,
+      canWrite,
+      filters: {
+        search: req.query.search || '',
+        county_id: req.query.county_id || '',
+        school_id: req.query.school_id || '',
         school_category_id: req.query.school_category_id || ''
       },
       formatNairobi

@@ -1,0 +1,207 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Central Master Register (FR-010–FR-014)</p>
+  <h1>Central Teacher Register</h1>
+  <p class="muted">
+    Maintain unique teacher profiles across participating schools. Optional TSC numbers are globally unique when provided; duplicate screening also checks email, phone, and same-school normalized names.
+  </p>
+
+  <div id="teachers-feedback" class="alert hidden" role="status"></div>
+  <div id="teacher-duplicate-panel" class="alert alert-warning hidden" role="status"></div>
+
+  <% if (canWrite) { %>
+    <form id="create-teacher-form" class="grid-form" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="teacher_school_id">School</label>
+        <select id="teacher_school_id" name="school_id" required>
+          <% if (schools.length === 0) { %>
+            <option value="">Register a school first</option>
+          <% } %>
+          <% for (const s of schools) { %>
+            <option value="<%= s.id %>"><%= s.county_code %> — <%= s.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="teacher_full_name">Full Name</label>
+        <input id="teacher_full_name" name="full_name" placeholder="e.g. Grace Wanjiku Kamau" required maxlength="150">
+      </div>
+      <div>
+        <label for="teacher_tsc_number">TSC Number (optional, unique)</label>
+        <input id="teacher_tsc_number" name="tsc_number" placeholder="e.g. TSC-458901" maxlength="64">
+      </div>
+      <div>
+        <label for="teacher_phone">Phone (optional)</label>
+        <input id="teacher_phone" name="phone" placeholder="+2547..." maxlength="40">
+      </div>
+      <div>
+        <label for="teacher_email">Email (optional)</label>
+        <input id="teacher_email" name="email" type="email" placeholder="teacher@example.org" maxlength="190">
+      </div>
+      <div>
+        <label for="teacher_grades">Teaching Grades (optional)</label>
+        <input id="teacher_grades" name="teaching_grades" placeholder="e.g. Grade 7-9" maxlength="120">
+      </div>
+      <div>
+        <label for="teacher_subject">Subject Area (optional)</label>
+        <input id="teacher_subject" name="subject_area" placeholder="e.g. Computer Studies" maxlength="120">
+      </div>
+      <div class="form-actions action-row">
+        <button type="button" id="btn-screen-teacher-duplicates" class="btn btn-secondary">Screen Duplicates</button>
+        <button type="submit" class="btn btn-primary" <%= schools.length === 0 ? 'disabled' : '' %>>Register Teacher</button>
+      </div>
+    </form>
+  <% } %>
+
+  <form method="GET" action="/teachers" class="inline-filter">
+    <input
+      type="text"
+      name="search"
+      value="<%= filters.search %>"
+      placeholder="Search name, TSC, phone, email, school...">
+    <select name="county_id" class="compact-input" aria-label="Filter by county">
+      <option value="">All Accessible Counties</option>
+      <% for (const c of counties) { %>
+        <option value="<%= c.id %>" <%= String(filters.county_id) === String(c.id) ? 'selected' : '' %>>
+          <%= c.code %> — <%= c.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="school_id" class="compact-input" aria-label="Filter by school">
+      <option value="">All Schools</option>
+      <% for (const s of schools) { %>
+        <option value="<%= s.id %>" <%= String(filters.school_id) === String(s.id) ? 'selected' : '' %>>
+          <%= s.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="school_category_id" class="compact-input" aria-label="Filter by category">
+      <option value="">All Categories</option>
+      <% for (const cat of categories) { %>
+        <option value="<%= cat.id %>" <%= String(filters.school_category_id) === String(cat.id) ? 'selected' : '' %>>
+          <%= cat.name %>
+        </option>
+      <% } %>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/teachers" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <p class="muted">Showing <strong><%= teachers.length %></strong> of <strong><%= meta.total %></strong> teacher(s).</p>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Teacher Name</th>
+          <th>TSC Number</th>
+          <th>School &amp; County</th>
+          <th>Contact</th>
+          <th>Grades / Subject</th>
+          <th>Status</th>
+          <% if (canWrite) { %>
+            <th>Actions</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (teachers.length === 0) { %>
+          <tr>
+            <td colspan="<%= canWrite ? 7 : 6 %>" class="muted">No teachers registered in this view yet.</td>
+          </tr>
+        <% } %>
+        <% for (const t of teachers) { %>
+          <tr>
+            <td data-label="Teacher Name">
+              <% if (canWrite) { %>
+                <input
+                  type="text"
+                  class="compact-input js-teacher-name"
+                  data-teacher-id="<%= t.id %>"
+                  value="<%= t.full_name %>"
+                  aria-label="Full name for <%= t.full_name %>">
+              <% } else { %>
+                <strong><%= t.full_name %></strong>
+              <% } %>
+            </td>
+            <td data-label="TSC Number">
+              <% if (canWrite) { %>
+                <input
+                  type="text"
+                  class="compact-input js-teacher-tsc"
+                  data-teacher-id="<%= t.id %>"
+                  value="<%= t.tsc_number || '' %>"
+                  placeholder="None"
+                  aria-label="TSC number for <%= t.full_name %>">
+              <% } else { %>
+                <%= t.tsc_number || '—' %>
+              <% } %>
+            </td>
+            <td data-label="School &amp; County">
+              <% if (canWrite) { %>
+                <select class="compact-input js-teacher-school" data-teacher-id="<%= t.id %>" aria-label="School for <%= t.full_name %>">
+                  <% for (const s of schools) { %>
+                    <option value="<%= s.id %>" <%= Number(s.id) === Number(t.school_id) ? 'selected' : '' %>>
+                      <%= s.county_code %> — <%= s.name %>
+                    </option>
+                  <% } %>
+                </select>
+              <% } else { %>
+                <strong><%= t.school_name %></strong>
+                <div class="muted"><%= t.county_code %> — <%= t.county_name %></div>
+              <% } %>
+              <div class="muted"><span class="badge badge-info"><%= t.school_category_name %></span></div>
+            </td>
+            <td data-label="Contact">
+              <% if (canWrite) { %>
+                <input
+                  type="text"
+                  class="compact-input js-teacher-phone"
+                  data-teacher-id="<%= t.id %>"
+                  value="<%= t.phone || '' %>"
+                  placeholder="Phone"
+                  aria-label="Phone for <%= t.full_name %>">
+              <% } else { %>
+                <div><%= t.phone || '—' %></div>
+              <% } %>
+              <div class="muted"><%= t.email || 'No email' %></div>
+            </td>
+            <td data-label="Grades / Subject">
+              <div><%= t.teaching_grades || '—' %></div>
+              <div class="muted"><%= t.subject_area || '—' %></div>
+            </td>
+            <td data-label="Status">
+              <span class="badge <%= t.is_active ? 'badge-success' : 'badge-muted' %>">
+                <%= t.is_active ? 'Active' : 'Inactive' %>
+              </span>
+            </td>
+            <% if (canWrite) { %>
+              <td data-label="Actions">
+                <div class="action-row">
+                  <button
+                    type="button"
+                    class="btn btn-primary js-save-teacher"
+                    data-teacher-id="<%= t.id %>"
+                    data-csrf="<%= csrfToken %>">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary js-toggle-teacher"
+                    data-teacher-id="<%= t.id %>"
+                    data-next-active="<%= t.is_active ? '0' : '1' %>"
+                    data-csrf="<%= csrfToken %>">
+                    <%= t.is_active ? 'Deactivate' : 'Activate' %>
+                  </button>
+                </div>
+              </td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/teachers.js" defer></script>
+<%- include('partials/footer') %>

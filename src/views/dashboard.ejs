@@ -34,12 +34,12 @@
   </article>
 
   <article class="kpi-card reveal reveal-delay-2">
-    <div class="kpi-label">Registered Schools</div>
-    <div class="kpi-value" data-count-to="<%= stats.activeSchools %>"><%= stats.activeSchools %></div>
+    <div class="kpi-label">Registered Teachers</div>
+    <div class="kpi-value" data-count-to="<%= stats.activeTeachers %>"><%= stats.activeTeachers %></div>
     <div class="progress-track">
       <div class="progress-fill" data-progress-pct="100"></div>
     </div>
-    <p class="muted"><%= stats.activeTargets %> active targets · <%= stats.auditEvents %> audit logs</p>
+    <p class="muted">across <%= stats.activeSchools %> active schools · <%= stats.activeTargets %> targets</p>
   </article>
 
   <article class="kpi-card reveal reveal-delay-3">
@@ -47,11 +47,11 @@
     <div class="ring-chart-wrap">
       <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
-        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="28" data-ring-circ="251.2"></circle>
+        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="33" data-ring-circ="251.2"></circle>
       </svg>
       <div>
-        <div class="kpi-value" data-count-to="28" data-count-suffix="%">28%</div>
-        <p class="muted">Central School Register Active</p>
+        <div class="kpi-value" data-count-to="33" data-count-suffix="%">33%</div>
+        <p class="muted">Central Teacher Register Active</p>
       </div>
     </div>
   </article>
@@ -61,7 +61,7 @@
   <p class="eyebrow">Module Roadmap</p>
   <h2>Upcoming Operational &amp; Analytics Modules</h2>
   <p class="muted">
-    Central teacher register, bulk CSV/Excel imports, training logistics, school visits, curriculum cascading, report approvals, and Chart.js analytics will appear here across Phases 5–18.
+    Bulk CSV/Excel imports, training events &amp; logistics, school visits, curriculum cascading, report approvals, and Chart.js analytics will appear here across Phases 6–18.
   </p>
 </section>
 <%- include('partials/footer') %>

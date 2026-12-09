@@ -9,6 +9,7 @@ const settingsRoutes = require('../modules/settings/settings.routes');
 const countiesRoutes = require('../modules/counties/counties.routes');
 const targetsRoutes = require('../modules/targets/targets.routes');
 const schoolsRoutes = require('../modules/schools/schools.routes');
+const teachersRoutes = require('../modules/teachers/teachers.routes');
 
 const router = express.Router();
 
@@ -40,5 +41,6 @@ router.use('/settings', settingsRoutes);
 router.use('/counties', countiesRoutes);
 router.use('/targets', targetsRoutes);
 router.use('/schools', schoolsRoutes);
+router.use('/teachers', teachersRoutes);
 
 module.exports = router;
