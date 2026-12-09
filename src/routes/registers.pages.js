@@ -4,6 +4,7 @@ const { formatNairobi } = require('../utils/dates');
 const { asyncHandler } = require('../utils/apiResponse');
 const schoolsService = require('../modules/schools/schools.service');
 const teachersService = require('../modules/teachers/teachers.service');
+const importsService = require('../modules/imports/imports.service');
 const countiesService = require('../modules/counties/counties.service');
 const settingsService = require('../modules/settings/settings.service');
 
@@ -81,6 +82,25 @@ router.get(
         school_id: req.query.school_id || '',
         school_category_id: req.query.school_category_id || ''
       },
+      formatNairobi
+    });
+  })
+);
+
+router.get(
+  '/imports',
+  requireAuth,
+  requirePermission('imports:run'),
+  asyncHandler(async (req, res) => {
+    const history = await importsService.listImports({
+      queryParams: req.query,
+      actorUserId: req.user.id,
+      isGlobalScope: req.user.isGlobalScope
+    });
+    return res.render('imports', {
+      title: 'Bulk Imports · RU RPF',
+      imports: history.items,
+      meta: history.meta,
       formatNairobi
     });
   })

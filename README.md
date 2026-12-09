@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 5** — Central Teacher Register, TSC Normalization & Duplicate Screening (PASS (Cleared for Phase 6))
-- **Completed Phases:** 6 audited phase(s) (`Phase 0` through `Phase 5`)
-- **Next Cleared Phase:** Phase 6 — Bulk CSV/Excel Imports for Schools & Teachers (`FR-075`–`FR-076`)
+- **Latest Completed Phase:** **Phase 6** — Bulk CSV/Excel Imports for Schools & Teachers (PASS (Cleared for Phase 7))
+- **Completed Phases:** 7 audited phase(s) (`Phase 0` through `Phase 6`)
+- **Next Cleared Phase:** Phase 7 — Training Events, Days & Invitations (`FR-015`–`FR-020`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -132,6 +132,7 @@ Change this password immediately after first login.
 - [`003_governance_counties_targets.sql`](database/migrations/003_governance_counties_targets.sql)
 - [`004_schools_register.sql`](database/migrations/004_schools_register.sql)
 - [`005_teachers_register.sql`](database/migrations/005_teachers_register.sql)
+- [`006_bulk_imports.sql`](database/migrations/006_bulk_imports.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)
@@ -219,6 +220,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `audit` | `audit.routes.js`, `audit.service.js` |
 | `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
 | `counties` | `counties.routes.js`, `counties.service.js` |
+| `imports` | `imports.routes.js`, `imports.service.js` |
 | `schools` | `schools.routes.js`, `schools.service.js` |
 | `settings` | `settings.routes.js`, `settings.service.js` |
 | `targets` | `targets.routes.js`, `targets.service.js` |
@@ -237,6 +239,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/targets` |
 | `MOUNT` | `/api/v1/schools` |
 | `MOUNT` | `/api/v1/teachers` |
+| `MOUNT` | `/api/v1/imports` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -265,6 +268,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
 - [`phase4.schools.test.js`](tests/phase4.schools.test.js)
 - [`phase5.teachers.test.js`](tests/phase5.teachers.test.js)
+- [`phase6.imports.test.js`](tests/phase6.imports.test.js)
 - [`readme.sync.test.js`](tests/readme.sync.test.js)
 <!-- AUTO:SCRIPTS:END -->
 
@@ -283,6 +287,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 3 | Project Config, Counties, Trainer History & Targets | FR-001–FR-005, AC-01, Sec. 8.3, Sec. 9 | 2026-12-09 | PASS (Cleared for Phase 4) | [phase-3-audit.md](docs/audits/phase-3-audit.md) |
 | Phase 4 | Central School Register & Duplicate Screening | FR-006–FR-009, FR-005, AC-17, Sec. 9 | 2026-12-09 | PASS (Cleared for Phase 5) | [phase-4-audit.md](docs/audits/phase-4-audit.md) |
 | Phase 5 | Central Teacher Register, TSC Normalization & Duplicate Screening | FR-010–FR-014, FR-005, AC-17, Sec. 9, Sec. 18 #8 | 2026-12-09 | PASS (Cleared for Phase 6) | [phase-5-audit.md](docs/audits/phase-5-audit.md) |
+| Phase 6 | Bulk CSV/Excel Imports for Schools & Teachers | FR-075–FR-076, AC-17, Sec. 9, Sec. 18 #9 | 2026-12-09 | PASS (Cleared for Phase 7) | [phase-6-audit.md](docs/audits/phase-6-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---

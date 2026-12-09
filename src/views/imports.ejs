@@ -1,0 +1,125 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Bulk Data Ingestion (FR-075, FR-076)</p>
+  <h1>Bulk CSV / Excel Imports</h1>
+  <p class="muted">
+    Upload <code>.csv</code> or <code>.xlsx</code> spreadsheets to register schools or teachers in bulk. Run a <strong>Dry-Run Preview</strong> first to inspect row-level validation, county scope, and duplicate checks before committing.
+  </p>
+
+  <div class="pill-list">
+    <a class="btn btn-secondary" href="/api/v1/imports/templates/schools?format=csv">Schools Template (.csv)</a>
+    <a class="btn btn-secondary" href="/api/v1/imports/templates/schools?format=xlsx">Schools Template (.xlsx)</a>
+    <a class="btn btn-secondary" href="/api/v1/imports/templates/teachers?format=csv">Teachers Template (.csv)</a>
+    <a class="btn btn-secondary" href="/api/v1/imports/templates/teachers?format=xlsx">Teachers Template (.xlsx)</a>
+  </div>
+
+  <div id="imports-feedback" class="alert hidden" role="status"></div>
+
+  <form id="bulk-import-form" class="grid-form" data-csrf="<%= csrfToken %>">
+    <div>
+      <label for="import_type">Register Target</label>
+      <select id="import_type" name="import_type" required>
+        <option value="schools">Schools Register</option>
+        <option value="teachers">Teachers Register</option>
+      </select>
+    </div>
+    <div>
+      <label for="import_file">Spreadsheet File (.csv or .xlsx)</label>
+      <input id="import_file" name="file" type="file" accept=".csv,.xlsx" required>
+    </div>
+    <div>
+      <label for="import_mode">Execution Mode</label>
+      <select id="import_mode" name="mode">
+        <option value="dry_run">Dry-Run Preview (no DB writes)</option>
+        <option value="commit">Commit Import (apply valid rows)</option>
+      </select>
+    </div>
+    <div>
+      <label for="update_existing">Existing Matches</label>
+      <select id="update_existing" name="update_existing">
+        <option value="false">Skip duplicates (safe default)</option>
+        <option value="true">Update matching records</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Run Import</button>
+    </div>
+  </form>
+
+  <div id="import-results-section" class="hidden">
+    <h2 id="import-results-heading">Import Results</h2>
+    <div id="import-results-summary" class="pill-list"></div>
+    <div class="table-wrap">
+      <table class="responsive-table">
+        <thead>
+          <tr>
+            <th>Row #</th>
+            <th>Outcome</th>
+            <th>Details / Message</th>
+            <th>Record ID</th>
+          </tr>
+        </thead>
+        <tbody id="import-results-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="card reveal">
+  <p class="eyebrow">Batch Audit Trail</p>
+  <h2>Recent Import Batches</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Batch</th>
+          <th>Target</th>
+          <th>Mode</th>
+          <th>Filename</th>
+          <th>Counts (C / U / S / E)</th>
+          <th>Status</th>
+          <th>Uploaded By</th>
+          <th>Time (EAT)</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (imports.length === 0) { %>
+          <tr>
+            <td colspan="9" class="muted">No bulk imports executed yet.</td>
+          </tr>
+        <% } %>
+        <% for (const imp of imports) { %>
+          <tr>
+            <td data-label="Batch">#<%= imp.id %></td>
+            <td data-label="Target"><code><%= imp.import_type %></code></td>
+            <td data-label="Mode"><span class="badge badge-info"><%= imp.mode %></span></td>
+            <td data-label="Filename"><%= imp.original_filename %></td>
+            <td data-label="Counts (C / U / S / E)">
+              <%= imp.created_count %> / <%= imp.updated_count %> / <%= imp.skipped_count %> / <%= imp.error_count %>
+              <div class="muted">of <%= imp.total_rows %> rows</div>
+            </td>
+            <td data-label="Status">
+              <span class="badge <%= imp.status === 'completed' ? 'badge-success' : imp.status === 'failed' ? 'badge-muted' : 'badge-info' %>">
+                <%= imp.status %>
+              </span>
+            </td>
+            <td data-label="Uploaded By"><%= imp.uploaded_by_name %></td>
+            <td data-label="Time (EAT)"><%= formatNairobi(imp.created_at) %></td>
+            <td data-label="Action">
+              <button
+                type="button"
+                class="btn btn-secondary js-inspect-import"
+                data-import-id="<%= imp.id %>">
+                Inspect Rows
+              </button>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/imports.js" defer></script>
+<%- include('partials/footer') %>

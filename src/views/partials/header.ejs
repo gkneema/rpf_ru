@@ -34,6 +34,9 @@
             <% if (userPermissions.has('teachers:view') || userPermissions.has('teachers:write')) { %>
               <a href="/teachers">Teachers</a>
             <% } %>
+            <% if (userPermissions.has('imports:run')) { %>
+              <a href="/imports">Imports</a>
+            <% } %>
             <% if (userPermissions.has('counties:view') || userPermissions.has('counties:manage')) { %>
               <a href="/admin/counties">Counties</a>
             <% } %>
