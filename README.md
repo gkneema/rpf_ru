@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 15** — Official Approved vs. Provisional Dashboards & Chart.js Analytics (PASS (Cleared for Phase 16))
-- **Completed Phases:** 16 audited phase(s) (`Phase 0` through `Phase 15`)
-- **Next Cleared Phase:** Phase 16 — In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI (`FR-068`–`FR-071`)
+- **Latest Completed Phase:** **Phase 16** — In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI (PASS (Cleared for Phase 17))
+- **Completed Phases:** 17 audited phase(s) (`Phase 0` through `Phase 16`)
+- **Next Cleared Phase:** Phase 17 — Excel/CSV & PDF Exports for Dashboards and Registers (`FR-073`–`FR-074`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -299,6 +299,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase13.reports.test.js`](tests/phase13.reports.test.js)
 - [`phase14.evidence.test.js`](tests/phase14.evidence.test.js)
 - [`phase15.dashboard.test.js`](tests/phase15.dashboard.test.js)
+- [`phase16.notifications.test.js`](tests/phase16.notifications.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -336,6 +337,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 13 | Reports Submission, Versioning, Approval Workflow & Locking | FR-059–FR-065, AC-17, Sec. 9, Phase 0 #5, #6, #14 | 2026-12-09 | PASS (Cleared for Phase 14) | [phase-13-audit.md](docs/audits/phase-13-audit.md) |
 | Phase 14 | Private Supporting Evidence Uploads & Authorized Downloads | FR-066–FR-067, AC-17, Sec. 9, Sec. 18 #9 | 2026-12-09 | PASS (Cleared for Phase 15) | [phase-14-audit.md](docs/audits/phase-14-audit.md) |
 | Phase 15 | Official Approved vs. Provisional Dashboards & Chart.js Analytics | Sec. 8, FR-064, FR-072, AC-17, Phase 0 #4, #14, #15 | 2026-12-09 | PASS (Cleared for Phase 16) | [phase-15-audit.md](docs/audits/phase-15-audit.md) |
+| Phase 16 | In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI | FR-068, FR-069, FR-070, FR-071, Phase 0 Design Note #3 | 2026-12-09 | PASS (Cleared for Phase 17) | [phase-16-audit.md](docs/audits/phase-16-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---
