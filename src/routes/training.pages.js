@@ -6,6 +6,7 @@ const { asyncHandler } = require('../utils/apiResponse');
 const trainingService = require('../modules/training/training.service');
 const logisticsService = require('../modules/logistics/logistics.service');
 const attendanceService = require('../modules/attendance/attendance.service');
+const eligibilityService = require('../modules/eligibility/eligibility.service');
 const countiesService = require('../modules/counties/counties.service');
 const settingsService = require('../modules/settings/settings.service');
 
@@ -113,6 +114,27 @@ router.get(
       selectedDay,
       canWriteAttendance: req.user.permissions.has('attendance:write'),
       canCorrectAttendance: req.user.permissions.has('attendance:correct'),
+      formatNairobi
+    });
+  })
+);
+
+router.get(
+  '/training-events/:id/eligibility',
+  requireAuth,
+  requirePermission(['eligibility:view', 'eligibility:override']),
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.id, 'eventId');
+    const data = await eligibilityService.getEventEligibilityList(eventId, {
+      user: req.user,
+      refresh: true
+    });
+
+    return res.render('training_eligibility', {
+      title: `Review Eligibility · ${(data.review_event || data.initial_event).title} · RU RPF`,
+      data,
+      canOverride: req.user.permissions.has('eligibility:override'),
+      canWriteTraining: req.user.permissions.has('training:write'),
       formatNairobi
     });
   })

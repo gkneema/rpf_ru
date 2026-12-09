@@ -1,0 +1,155 @@
+<%- include('partials/header') %>
+<% const currentEv = data.review_event || data.initial_event; %>
+<section class="card reveal">
+  <p class="eyebrow">
+    <a href="/training-events/<%= currentEv.id %>">&larr; Back to Event</a> ·
+    <a href="/training-events/<%= data.initial_event.id %>/attendance">Initial Attendance</a> ·
+    REVIEW TRAINING ELIGIBILITY (FR-039–FR-042)
+  </p>
+  <h1><%= currentEv.title %> — Review Eligibility</h1>
+  <p class="muted">
+    Basis Initial Event: <strong><%= data.initial_event.title %></strong> (<%= data.initial_event.start_date %> to <%= data.initial_event.end_date %>) ·
+    Min Qualifying Days: <strong><%= data.initial_event.qualifying_days_required %></strong> ·
+    Substitutes Eligible: <strong><%= data.policy.substituteEligibleForReview ? 'Yes' : 'No' %></strong> ·
+    Late/Partial Qualifies: <strong><%= data.policy.latePartialQualifies ? 'Yes' : 'No (Strict Present)' %></strong>
+  </p>
+
+  <div class="kpi-grid">
+    <article class="kpi-card">
+      <div class="kpi-label">Evaluated Teachers</div>
+      <div class="kpi-value"><%= data.summary.total %></div>
+      <p class="muted">Invitees, substitutes &amp; overrides</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Eligible for Review</div>
+      <div class="kpi-value"><%= data.summary.eligible %></div>
+      <p class="muted"><%= data.summary.substitutes_eligible %> via verified substitution</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Ineligible</div>
+      <div class="kpi-value"><%= data.summary.ineligible %></div>
+      <p class="muted">Absent, replaced, or below threshold</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Authorized Exceptions</div>
+      <div class="kpi-value"><%= data.summary.overrides %></div>
+      <p class="muted">Supervisor/SA overrides</p>
+    </article>
+  </div>
+
+  <% if (data.review_event && canWriteTraining && data.review_event.status !== 'closed' && data.review_event.status !== 'cancelled') { %>
+    <div class="pill-list">
+      <button
+        type="button"
+        id="btn-invite-all-eligible"
+        class="btn btn-primary"
+        data-review-event-id="<%= data.review_event.id %>"
+        data-csrf="<%= csrfToken %>">
+        Invite All Eligible Teachers to Review Event
+      </button>
+    </div>
+  <% } %>
+
+  <div id="eligibility-feedback" class="alert hidden" role="status"></div>
+</section>
+
+<% if (canOverride) { %>
+  <section class="card reveal">
+    <p class="eyebrow">Supervisor Exception Authority (FR-039, FR-042)</p>
+    <h2>Grant Review Eligibility Exception Override</h2>
+    <p class="muted">
+      Authorize an exception for a teacher in this county who did not meet standard initial attendance criteria. All overrides require a written justification and are logged in the audit trail.
+    </p>
+    <form id="override-form" class="grid-form" data-event-id="<%= currentEv.id %>" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="override_teacher_id">Teacher</label>
+        <select id="override_teacher_id" name="teacher_id" required>
+          <% for (const t of data.county_teachers) { %>
+            <option value="<%= t.id %>"><%= t.full_name %> — <%= t.school_name %><%= t.tsc_number ? ' (' + t.tsc_number + ')' : '' %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="override_reason">Authorization Justification (min 5 chars)</label>
+        <input id="override_reason" name="exception_reason" placeholder="e.g. Completed equivalent prior cohort module" required minlength="5" maxlength="300">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Authorize Exception</button>
+      </div>
+    </form>
+  </section>
+<% } %>
+
+<section class="card reveal">
+  <p class="eyebrow">Computed Eligibility Roster</p>
+  <h2>Eligibility Breakdown (<%= data.items.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Teacher</th>
+          <th>School &amp; Category</th>
+          <th>Eligibility</th>
+          <th>Basis</th>
+          <th>Qualifying Days</th>
+          <th>Override Notes / Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (data.items.length === 0) { %>
+          <tr>
+            <td colspan="6" class="muted">No invitations, attendance records, or overrides evaluated yet.</td>
+          </tr>
+        <% } %>
+        <% for (const item of data.items) { %>
+          <tr>
+            <td data-label="Teacher">
+              <strong><%= item.teacher_name %></strong>
+              <div class="muted"><%= item.tsc_number || 'No TSC' %></div>
+            </td>
+            <td data-label="School &amp; Category">
+              <strong><%= item.school_name %></strong>
+              <div class="muted"><%= item.school_category_name %></div>
+            </td>
+            <td data-label="Eligibility">
+              <span class="badge <%= item.is_eligible ? 'badge-success' : 'badge-muted' %>">
+                <%= item.is_eligible ? 'Eligible' : 'Ineligible' %>
+              </span>
+            </td>
+            <td data-label="Basis">
+              <span class="badge badge-info"><%= item.basis_type %></span>
+            </td>
+            <td data-label="Qualifying Days">
+              <% if (item.qualifying_days.length === 0) { %>
+                <span class="muted">0 days</span>
+              <% } else { %>
+                <%= item.qualifying_days.map((d) => `D${d.day_number} (${d.status})`).join(', ') %>
+              <% } %>
+            </td>
+            <td data-label="Override Notes / Action">
+              <% if (item.basis_type === 'authorized_exception') { %>
+                <div><strong><%= item.exception_reason %></strong></div>
+                <div class="muted">Authorized by <%= item.authorized_by_name || 'Supervisor' %></div>
+                <% if (canOverride) { %>
+                  <button
+                    type="button"
+                    class="btn btn-secondary js-revoke-override"
+                    data-event-id="<%= currentEv.id %>"
+                    data-teacher-id="<%= item.teacher_id %>"
+                    data-csrf="<%= csrfToken %>">
+                    Revoke Override
+                  </button>
+                <% } %>
+              <% } else { %>
+                <span class="muted">—</span>
+              <% } %>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/training-eligibility.js" defer></script>
+<%- include('partials/footer') %>

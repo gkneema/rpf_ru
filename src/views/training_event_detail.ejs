@@ -21,6 +21,9 @@
     <% } %>
     <a href="/training-events/<%= event.id %>/logistics" class="btn btn-primary">Open Logistics &amp; Check-In Desk</a>
     <a href="/training-events/<%= event.id %>/attendance" class="btn btn-secondary">Daily Attendance</a>
+    <% if (event.event_type === 'initial' || event.parent_initial_event_id) { %>
+      <a href="/training-events/<%= event.id %>/eligibility" class="btn btn-secondary">Review Eligibility</a>
+    <% } %>
   </div>
 
   <div id="event-detail-feedback" class="alert hidden" role="status"></div>

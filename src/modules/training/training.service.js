@@ -4,6 +4,7 @@ const { parsePagination } = require('../../utils/dates');
 const { parsePositiveInt, parseIsoDateOnly } = require('../../middleware/validate');
 const { normalizeOptionalText } = require('../../utils/normalize');
 const { recordAudit } = require('../audit/audit.service');
+const { recomputeEligibilityForInitialEvent } = require('../eligibility/eligibility.service');
 
 const VALID_EVENT_TYPES = new Set(['initial', 'review']);
 const VALID_EVENT_STATUSES = new Set(['planned', 'active', 'closed', 'cancelled']);
@@ -198,7 +199,7 @@ async function getTrainingEventById(eventId, { user } = {}) {
 
 async function listEligibleTeachersForInvitation(eventId, { user } = {}) {
   const eventRows = await query(
-    'SELECT id, county_id, school_category_id FROM training_events WHERE id = ? LIMIT 1',
+    'SELECT id, event_type, parent_initial_event_id, county_id, school_category_id FROM training_events WHERE id = ? LIMIT 1',
     [eventId]
   );
   const event = eventRows[0];
@@ -218,6 +219,14 @@ async function listEligibleTeachersForInvitation(eventId, { user } = {}) {
   if (event.school_category_id) {
     where.push('t.school_category_id = ?');
     params.push(event.school_category_id);
+  }
+
+  if (event.event_type === 'review' && event.parent_initial_event_id) {
+    await recomputeEligibilityForInitialEvent(event.parent_initial_event_id);
+    where.push(
+      'EXISTS (SELECT 1 FROM review_eligibility re WHERE re.initial_event_id = ? AND re.teacher_id = t.id AND re.is_eligible = 1)'
+    );
+    params.push(event.parent_initial_event_id);
   }
 
   return query(
@@ -495,7 +504,7 @@ async function addInvitations({ eventId, data, user, ipAddress }) {
 
   return withTransaction(async (conn) => {
     const [eventRows] = await conn.execute(
-      'SELECT id, county_id, school_category_id, status FROM training_events WHERE id = ? LIMIT 1 FOR UPDATE',
+      'SELECT id, event_type, parent_initial_event_id, county_id, school_category_id, status FROM training_events WHERE id = ? LIMIT 1 FOR UPDATE',
       [eventId]
     );
     const event = eventRows[0];
@@ -537,6 +546,27 @@ async function addInvitations({ eventId, data, user, ipAddress }) {
           'TEACHER_CATEGORY_MISMATCH',
           `Teacher "${t.full_name}" does not match the event's target school category.`
         );
+      }
+    }
+
+    // Enforce Review Training Eligibility (FR-039–FR-041) when inviting to a linked review event
+    if (event.event_type === 'review' && event.parent_initial_event_id) {
+      await recomputeEligibilityForInitialEvent(event.parent_initial_event_id, { conn });
+      const [eligRows] = await conn.execute(
+        `SELECT teacher_id FROM review_eligibility
+         WHERE initial_event_id = ? AND is_eligible = 1 AND teacher_id IN (${placeholders})`,
+        [event.parent_initial_event_id, ...teacherIds]
+      );
+      const eligibleSet = new Set(eligRows.map((r) => Number(r.teacher_id)));
+      for (const tid of teacherIds) {
+        if (!eligibleSet.has(tid)) {
+          const t = teacherById.get(tid);
+          throw new AppError(
+            409,
+            'TEACHER_NOT_ELIGIBLE_FOR_REVIEW',
+            `Teacher "${t.full_name}" is not eligible for review training based on parent initial event attendance or an authorized exception.`
+          );
+        }
       }
     }
 

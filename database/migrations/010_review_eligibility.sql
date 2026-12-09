@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS review_eligibility (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  initial_event_id BIGINT UNSIGNED NOT NULL,
+  teacher_id BIGINT UNSIGNED NOT NULL,
+  is_eligible TINYINT(1) NOT NULL DEFAULT 0,
+  basis_type ENUM('attended_initial', 'substitute_attended', 'authorized_exception', 'ineligible') NOT NULL DEFAULT 'ineligible',
+  qualifying_days_json JSON NULL,
+  exception_reason VARCHAR(300) NULL,
+  authorized_by BIGINT UNSIGNED NULL,
+  computed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_re_event_teacher (initial_event_id, teacher_id),
+  KEY idx_re_event_eligible (initial_event_id, is_eligible),
+  KEY idx_re_teacher (teacher_id),
+  CONSTRAINT fk_re_initial_event FOREIGN KEY (initial_event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_re_teacher FOREIGN KEY (teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_re_authorized_by FOREIGN KEY (authorized_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

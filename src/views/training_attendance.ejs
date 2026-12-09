@@ -3,6 +3,9 @@
   <p class="eyebrow">
     <a href="/training-events/<%= register.event.id %>">&larr; Back to Event</a> ·
     <a href="/training-events/<%= register.event.id %>/logistics">Logistics Desk</a> ·
+    <% if (register.event.event_type === 'initial') { %>
+      <a href="/training-events/<%= register.event.id %>/eligibility">Review Eligibility</a> ·
+    <% } %>
     DAILY ATTENDANCE (FR-026–FR-030)
   </p>
   <h1><%= register.event.title %> — Daily Attendance Register</h1>

@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 9** — Daily Attendance Tracking & Audited Attendance Corrections (PASS (Cleared for Phase 10))
-- **Completed Phases:** 10 audited phase(s) (`Phase 0` through `Phase 9`)
-- **Next Cleared Phase:** Phase 10 — Review Training Eligibility Computation & Authorized Exception Overrides (`FR-039`–`FR-042`)
+- **Latest Completed Phase:** **Phase 10** — Review Training Eligibility Computation & Exception Overrides (PASS (Cleared for Phase 11))
+- **Completed Phases:** 11 audited phase(s) (`Phase 0` through `Phase 10`)
+- **Next Cleared Phase:** Phase 11 — School Visits, 2-Visit Cap, Exception Authority & Follow-Up Actions (`FR-043`–`FR-049`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -136,6 +136,7 @@ Change this password immediately after first login.
 - [`007_training_events_invitations.sql`](database/migrations/007_training_events_invitations.sql)
 - [`008_training_logistics_rooms_substitutions.sql`](database/migrations/008_training_logistics_rooms_substitutions.sql)
 - [`009_training_attendance.sql`](database/migrations/009_training_attendance.sql)
+- [`010_review_eligibility.sql`](database/migrations/010_review_eligibility.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)
@@ -224,6 +225,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `audit` | `audit.routes.js`, `audit.service.js` |
 | `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
 | `counties` | `counties.routes.js`, `counties.service.js` |
+| `eligibility` | `eligibility.routes.js`, `eligibility.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
 | `logistics` | `logistics.routes.js`, `logistics.service.js` |
 | `schools` | `schools.routes.js`, `schools.service.js` |
@@ -249,6 +251,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/training-events` |
 | `MOUNT` | `/api/v1/logistics` |
 | `MOUNT` | `/api/v1/attendance` |
+| `MOUNT` | `/api/v1/eligibility` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -272,6 +275,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 
 ### Automated Test Suites (`tests/`)
 - [`phase1.health.test.js`](tests/phase1.health.test.js)
+- [`phase10.eligibility.test.js`](tests/phase10.eligibility.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -303,6 +307,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 7 | Training Events, Days & Invitations | FR-015–FR-020, AC-17, Sec. 9, Sec. 18 #3, Phase 0 #15 | 2026-12-09 | PASS (Cleared for Phase 8) | [phase-7-audit.md](docs/audits/phase-7-audit.md) |
 | Phase 8 | Event Rooms, Capacities, Check-In, Substitutions & Room Transfers | FR-021–FR-025, FR-031–FR-038, AC-17, Sec. 9, Phase 0 Audit Note #2 | 2026-12-09 | PASS (Cleared for Phase 9) | [phase-8-audit.md](docs/audits/phase-8-audit.md) |
 | Phase 9 | Daily Attendance Tracking & Audited Attendance Corrections | FR-026–FR-030, Sec. 8.3, Sec. 9, Phase 0 #13 | 2026-12-09 | PASS (Cleared for Phase 10) | [phase-9-audit.md](docs/audits/phase-9-audit.md) |
+| Phase 10 | Review Training Eligibility Computation & Exception Overrides | FR-039–FR-042, Sec. 8.3, Sec. 9, Sec. 18 #2, Phase 0 #13 | 2026-12-09 | PASS (Cleared for Phase 11) | [phase-10-audit.md](docs/audits/phase-10-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---
