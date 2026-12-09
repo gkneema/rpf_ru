@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 13** — Reports Submission, Versioning, Approval Workflow & Locking (PASS (Cleared for Phase 14))
-- **Completed Phases:** 14 audited phase(s) (`Phase 0` through `Phase 13`)
-- **Next Cleared Phase:** Phase 14 — Private Supporting Evidence Document Uploads & Authorized Downloads (`FR-066`–`FR-067`)
+- **Latest Completed Phase:** **Phase 14** — Private Supporting Evidence Uploads & Authorized Downloads (PASS (Cleared for Phase 15))
+- **Completed Phases:** 15 audited phase(s) (`Phase 0` through `Phase 14`)
+- **Next Cleared Phase:** Phase 15 — Official Approved vs. Provisional Dashboards & Chart.js Visualizations (`Sec. 8`, `FR-064`, `FR-072`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -231,6 +231,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `cascading` | `cascading.routes.js`, `cascading.service.js` |
 | `counties` | `counties.routes.js`, `counties.service.js` |
 | `eligibility` | `eligibility.routes.js`, `eligibility.service.js` |
+| `evidence` | `evidence.routes.js`, `evidence.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
 | `logistics` | `logistics.routes.js`, `logistics.service.js` |
 | `reports` | `reports.routes.js`, `reports.service.js` |
@@ -262,6 +263,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/visits` |
 | `MOUNT` | `/api/v1/cascading` |
 | `MOUNT` | `/api/v1/reports` |
+| `MOUNT` | `/api/v1/evidence` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -289,6 +291,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase11.visits.test.js`](tests/phase11.visits.test.js)
 - [`phase12.cascading.test.js`](tests/phase12.cascading.test.js)
 - [`phase13.reports.test.js`](tests/phase13.reports.test.js)
+- [`phase14.evidence.test.js`](tests/phase14.evidence.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -324,6 +327,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 11 | School Visits, 2-Visit Cap, Exception Authority & Follow-Up Actions | FR-043–FR-049, AC-17, Sec. 9, Phase 0 #16 | 2026-12-09 | PASS (Cleared for Phase 12) | [phase-11-audit.md](docs/audits/phase-11-audit.md) |
 | Phase 12 | Curriculum Cascading Sessions, Recipients & Duplicate Flagging | FR-050–FR-058, AC-17, Sec. 9, Phase 0 #15 | 2026-12-09 | PASS (Cleared for Phase 13) | [phase-12-audit.md](docs/audits/phase-12-audit.md) |
 | Phase 13 | Reports Submission, Versioning, Approval Workflow & Locking | FR-059–FR-065, AC-17, Sec. 9, Phase 0 #5, #6, #14 | 2026-12-09 | PASS (Cleared for Phase 14) | [phase-13-audit.md](docs/audits/phase-13-audit.md) |
+| Phase 14 | Private Supporting Evidence Uploads & Authorized Downloads | FR-066–FR-067, AC-17, Sec. 9, Sec. 18 #9 | 2026-12-09 | PASS (Cleared for Phase 15) | [phase-14-audit.md](docs/audits/phase-14-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---

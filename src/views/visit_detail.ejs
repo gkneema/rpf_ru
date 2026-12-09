@@ -155,5 +155,13 @@
   </div>
 </section>
 
+<% if (canUploadEvidence || canDownloadEvidence) { %>
+  <%- include('partials/evidence_panel', {
+    evidenceEntityType: 'school_visit',
+    evidenceEntityId: visit.id,
+    evidenceLocked: visit.status === 'cancelled'
+  }) %>
+<% } %>
+
 <script src="/public/js/visit-detail.js" defer></script>
 <%- include('partials/footer') %>

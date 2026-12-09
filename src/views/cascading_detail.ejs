@@ -139,5 +139,13 @@
   </div>
 </section>
 
+<% if (canUploadEvidence || canDownloadEvidence) { %>
+  <%- include('partials/evidence_panel', {
+    evidenceEntityType: 'cascading_session',
+    evidenceEntityId: session.id,
+    evidenceLocked: session.status === 'cancelled'
+  }) %>
+<% } %>
+
 <script src="/public/js/cascading-detail.js" defer></script>
 <%- include('partials/footer') %>

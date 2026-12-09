@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS documents (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  entity_type ENUM('report', 'training_event', 'school_visit', 'cascading_session') NOT NULL,
+  entity_id BIGINT UNSIGNED NOT NULL,
+  county_id BIGINT UNSIGNED NOT NULL,
+  original_name VARCHAR(255) NOT NULL,
+  stored_name VARCHAR(120) NOT NULL,
+  mime_type VARCHAR(120) NOT NULL,
+  byte_size BIGINT UNSIGNED NOT NULL,
+  sha256_hash CHAR(64) NOT NULL,
+  description VARCHAR(255) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  uploaded_by BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_documents_stored_name (stored_name),
+  KEY idx_documents_entity (entity_type, entity_id, is_active),
+  KEY idx_documents_county (county_id, is_active),
+  CONSTRAINT fk_documents_county FOREIGN KEY (county_id) REFERENCES counties (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_documents_uploaded_by FOREIGN KEY (uploaded_by) REFERENCES users (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -178,5 +178,13 @@
   </div>
 </section>
 
+<% if (canUploadEvidence || canDownloadEvidence) { %>
+  <%- include('partials/evidence_panel', {
+    evidenceEntityType: 'training_event',
+    evidenceEntityId: event.id,
+    evidenceLocked: event.status === 'cancelled'
+  }) %>
+<% } %>
+
 <script src="/public/js/training-event-detail.js" defer></script>
 <%- include('partials/footer') %>

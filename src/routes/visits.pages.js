@@ -4,6 +4,7 @@ const { parsePositiveInt } = require('../middleware/validate');
 const { formatNairobi } = require('../utils/dates');
 const { asyncHandler } = require('../utils/apiResponse');
 const visitsService = require('../modules/visits/visits.service');
+const evidenceService = require('../modules/evidence/evidence.service');
 const countiesService = require('../modules/counties/counties.service');
 
 const router = express.Router();
@@ -50,14 +51,24 @@ router.get(
   requirePermission(['visits:view', 'visits:write', 'visits:exception']),
   asyncHandler(async (req, res) => {
     const visitId = parsePositiveInt(req.params.id, 'visitId');
-    const visit = await visitsService.getVisitById(visitId, {
-      allowedCountyIds: getAllowedCountyIds(req.user)
-    });
+    const canViewEvidence =
+      req.user.permissions.has('evidence:download') || req.user.permissions.has('evidence:upload');
+    const [visit, evidenceItems] = await Promise.all([
+      visitsService.getVisitById(visitId, {
+        allowedCountyIds: getAllowedCountyIds(req.user)
+      }),
+      canViewEvidence
+        ? evidenceService.listEvidenceForEntity({ entityType: 'school_visit', entityId: visitId, user: req.user })
+        : Promise.resolve([])
+    ]);
 
     return res.render('visit_detail', {
       title: `Visit #${visit.visit_sequence} · ${visit.school_name} · RU RPF`,
       visit,
+      evidenceItems,
       canWrite: req.user.permissions.has('visits:write'),
+      canUploadEvidence: req.user.permissions.has('evidence:upload'),
+      canDownloadEvidence: req.user.permissions.has('evidence:download'),
       todayIso: new Date().toISOString().slice(0, 10),
       formatNairobi
     });

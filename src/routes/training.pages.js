@@ -7,6 +7,7 @@ const trainingService = require('../modules/training/training.service');
 const logisticsService = require('../modules/logistics/logistics.service');
 const attendanceService = require('../modules/attendance/attendance.service');
 const eligibilityService = require('../modules/eligibility/eligibility.service');
+const evidenceService = require('../modules/evidence/evidence.service');
 const countiesService = require('../modules/counties/counties.service');
 const settingsService = require('../modules/settings/settings.service');
 
@@ -56,18 +57,26 @@ router.get(
   asyncHandler(async (req, res) => {
     const eventId = parsePositiveInt(req.params.id, 'eventId');
     const canWrite = req.user.permissions.has('training:write');
+    const canViewEvidence =
+      req.user.permissions.has('evidence:download') || req.user.permissions.has('evidence:upload');
 
-    const [event, eligibleTeachers] = await Promise.all([
+    const [event, eligibleTeachers, evidenceItems] = await Promise.all([
       trainingService.getTrainingEventById(eventId, { user: req.user }),
-      canWrite ? trainingService.listEligibleTeachersForInvitation(eventId, { user: req.user }) : Promise.resolve([])
+      canWrite ? trainingService.listEligibleTeachersForInvitation(eventId, { user: req.user }) : Promise.resolve([]),
+      canViewEvidence
+        ? evidenceService.listEvidenceForEntity({ entityType: 'training_event', entityId: eventId, user: req.user })
+        : Promise.resolve([])
     ]);
 
     return res.render('training_event_detail', {
       title: `${event.title} · RU RPF`,
       event,
       eligibleTeachers,
+      evidenceItems,
       canWrite,
       canManageLogistics: req.user.permissions.has('logistics:manage'),
+      canUploadEvidence: req.user.permissions.has('evidence:upload'),
+      canDownloadEvidence: req.user.permissions.has('evidence:download'),
       formatNairobi
     });
   })

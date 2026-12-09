@@ -18,6 +18,7 @@ const eligibilityRoutes = require('../modules/eligibility/eligibility.routes');
 const visitsRoutes = require('../modules/visits/visits.routes');
 const cascadingRoutes = require('../modules/cascading/cascading.routes');
 const reportsRoutes = require('../modules/reports/reports.routes');
+const evidenceRoutes = require('../modules/evidence/evidence.routes');
 
 const router = express.Router();
 
@@ -58,5 +59,6 @@ router.use('/eligibility', eligibilityRoutes);
 router.use('/visits', visitsRoutes);
 router.use('/cascading', cascadingRoutes);
 router.use('/reports', reportsRoutes);
+router.use('/evidence', evidenceRoutes);
 
 module.exports = router;

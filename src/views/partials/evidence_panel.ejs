@@ -1,0 +1,81 @@
+<section class="card reveal">
+  <p class="eyebrow">Private Supporting Evidence (FR-066, FR-067)</p>
+  <h2>Supporting Documents &amp; Photos (<%= (evidenceItems || []).length %>)</h2>
+  <p class="muted">
+    Files are stored outside the public web root and served only to authorized users. Allowed: <code>.pdf</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.docx</code>, <code>.xlsx</code> (max 10 MB each, up to 5 per upload).
+  </p>
+
+  <div id="evidence-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canUploadEvidence && !evidenceLocked) { %>
+    <form
+      id="evidence-upload-form"
+      class="grid-form"
+      data-entity-type="<%= evidenceEntityType %>"
+      data-entity-id="<%= evidenceEntityId %>"
+      data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="evidence_files">Select File(s) (up to 5)</label>
+        <input id="evidence_files" name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" required>
+      </div>
+      <div>
+        <label for="evidence_description">Description (optional)</label>
+        <input id="evidence_description" name="description" placeholder="e.g. Signed attendance register scan" maxlength="255">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Upload Evidence</button>
+      </div>
+    </form>
+  <% } %>
+
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>File Name</th>
+          <th>Description</th>
+          <th>Size</th>
+          <th>Uploaded By</th>
+          <th>Uploaded (EAT)</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!evidenceItems || evidenceItems.length === 0) { %>
+          <tr>
+            <td colspan="6" class="muted">No supporting evidence uploaded yet.</td>
+          </tr>
+        <% } %>
+        <% for (const doc of (evidenceItems || [])) { %>
+          <tr>
+            <td data-label="File Name">
+              <strong><%= doc.original_name %></strong>
+              <div class="muted"><code><%= doc.mime_type %></code></div>
+            </td>
+            <td data-label="Description"><%= doc.description || '—' %></td>
+            <td data-label="Size"><%= Math.max(1, Math.round(Number(doc.byte_size) / 1024)) %> KB</td>
+            <td data-label="Uploaded By"><%= doc.uploaded_by_name %></td>
+            <td data-label="Uploaded (EAT)"><%= formatNairobi(doc.created_at) %></td>
+            <td data-label="Actions">
+              <div class="action-row">
+                <% if (canDownloadEvidence) { %>
+                  <a href="/api/v1/evidence/<%= doc.id %>/download" class="btn btn-secondary">Download</a>
+                <% } %>
+                <% if (canUploadEvidence && !evidenceLocked) { %>
+                  <button
+                    type="button"
+                    class="btn btn-secondary js-remove-evidence"
+                    data-doc-id="<%= doc.id %>"
+                    data-csrf="<%= csrfToken %>">
+                    Remove
+                  </button>
+                <% } %>
+              </div>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<script src="/public/js/evidence-panel.js" defer></script>
