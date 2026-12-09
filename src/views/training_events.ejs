@@ -1,0 +1,163 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Training Operations (FR-015–FR-020)</p>
+  <h1>Training Events &amp; Schedules</h1>
+  <p class="muted">
+    Create and manage county initial and review training cohorts. Training days are generated automatically from the date range, and teacher invitations preserve historical school and category snapshots.
+  </p>
+
+  <div id="training-events-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canWrite) { %>
+    <form id="create-event-form" class="grid-form" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="event_type">Event Type</label>
+        <select id="event_type" name="event_type" required>
+          <option value="initial">Initial Training</option>
+          <option value="review">Review Training</option>
+        </select>
+      </div>
+      <div>
+        <label for="parent_initial_event_id">Parent Initial Event (for Review)</label>
+        <select id="parent_initial_event_id" name="parent_initial_event_id">
+          <option value="">None (N/A for Initial)</option>
+          <% for (const ie of initialEvents) { %>
+            <option value="<%= ie.id %>"><%= ie.county_code %> — <%= ie.title %> (<%= ie.start_date %>)</option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="event_county_id">County</label>
+        <select id="event_county_id" name="county_id" required>
+          <% for (const c of counties) { %>
+            <option value="<%= c.id %>"><%= c.code %> — <%= c.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="event_category_id">Target School Category (optional)</label>
+        <select id="event_category_id" name="school_category_id">
+          <option value="">All Categories</option>
+          <% for (const cat of categories) { %>
+            <option value="<%= cat.id %>"><%= cat.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="event_title">Event Title</label>
+        <input id="event_title" name="title" placeholder="e.g. Nairobi Cohort 1 Initial Training" required maxlength="180">
+      </div>
+      <div>
+        <label for="event_venue">Venue</label>
+        <input id="event_venue" name="venue" placeholder="e.g. Riara University Main Hall" required maxlength="180">
+      </div>
+      <div>
+        <label for="event_start_date">Start Date</label>
+        <input id="event_start_date" name="start_date" type="date" value="<%= todayIso %>" required>
+      </div>
+      <div>
+        <label for="event_end_date">End Date</label>
+        <input id="event_end_date" name="end_date" type="date" value="<%= todayIso %>" required>
+      </div>
+      <div>
+        <label for="qualifying_days_required">Min Qualifying Days</label>
+        <input id="qualifying_days_required" name="qualifying_days_required" type="number" min="1" max="30" value="1" required>
+      </div>
+      <div>
+        <label for="event_notes">Notes (optional)</label>
+        <input id="event_notes" name="notes" placeholder="Cohort notes" maxlength="500">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Create Event</button>
+      </div>
+    </form>
+  <% } %>
+
+  <form method="GET" action="/training-events" class="inline-filter">
+    <input type="text" name="search" value="<%= filters.search %>" placeholder="Search title or venue...">
+    <select name="event_type" class="compact-input" aria-label="Filter by type">
+      <option value="">All Types</option>
+      <option value="initial" <%= filters.event_type === 'initial' ? 'selected' : '' %>>Initial</option>
+      <option value="review" <%= filters.event_type === 'review' ? 'selected' : '' %>>Review</option>
+    </select>
+    <select name="county_id" class="compact-input" aria-label="Filter by county">
+      <option value="">All Accessible Counties</option>
+      <% for (const c of counties) { %>
+        <option value="<%= c.id %>" <%= String(filters.county_id) === String(c.id) ? 'selected' : '' %>>
+          <%= c.code %> — <%= c.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="status" class="compact-input" aria-label="Filter by status">
+      <option value="">All Statuses</option>
+      <option value="planned" <%= filters.status === 'planned' ? 'selected' : '' %>>Planned</option>
+      <option value="active" <%= filters.status === 'active' ? 'selected' : '' %>>Active</option>
+      <option value="closed" <%= filters.status === 'closed' ? 'selected' : '' %>>Closed</option>
+      <option value="cancelled" <%= filters.status === 'cancelled' ? 'selected' : '' %>>Cancelled</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/training-events" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <p class="muted">Showing <strong><%= events.length %></strong> of <strong><%= meta.total %></strong> training event(s).</p>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Event</th>
+          <th>Type</th>
+          <th>County &amp; Category</th>
+          <th>Dates &amp; Days</th>
+          <th>Invitations</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (events.length === 0) { %>
+          <tr>
+            <td colspan="7" class="muted">No training events scheduled yet.</td>
+          </tr>
+        <% } %>
+        <% for (const ev of events) { %>
+          <tr>
+            <td data-label="Event">
+              <strong><%= ev.title %></strong>
+              <div class="muted"><%= ev.venue %></div>
+              <% if (ev.parent_event_title) { %>
+                <div class="muted">Parent: <%= ev.parent_event_title %></div>
+              <% } %>
+            </td>
+            <td data-label="Type">
+              <span class="badge badge-info"><%= ev.event_type %></span>
+            </td>
+            <td data-label="County &amp; Category">
+              <strong><%= ev.county_code %> — <%= ev.county_name %></strong>
+              <div class="muted"><%= ev.school_category_name || 'All Categories' %></div>
+            </td>
+            <td data-label="Dates &amp; Days">
+              <div><%= ev.start_date %> to <%= ev.end_date %></div>
+              <div class="muted"><%= ev.day_count %> day(s) · min <%= ev.qualifying_days_required %> qualifying</div>
+            </td>
+            <td data-label="Invitations">
+              <strong><%= ev.invitation_count %></strong> invited
+              <div class="muted"><%= ev.confirmed_count %> confirmed</div>
+            </td>
+            <td data-label="Status">
+              <span class="badge <%= ev.status === 'active' ? 'badge-success' : ev.status === 'planned' ? 'badge-info' : 'badge-muted' %>">
+                <%= ev.status %>
+              </span>
+            </td>
+            <td data-label="Action">
+              <a href="/training-events/<%= ev.id %>" class="btn btn-primary">Manage</a>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/training-events.js" defer></script>
+<%- include('partials/footer') %>

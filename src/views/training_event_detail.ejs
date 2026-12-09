@@ -1,0 +1,177 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">
+    <a href="/training-events">&larr; Back to Training Events</a> · <%= event.event_type.toUpperCase() %> EVENT #<%= event.id %>
+  </p>
+  <h1><%= event.title %></h1>
+  <p class="muted">
+    <strong><%= event.county_code %> — <%= event.county_name %></strong> ·
+    Venue: <strong><%= event.venue %></strong> ·
+    Category: <strong><%= event.school_category_name || 'All Categories' %></strong> ·
+    Dates: <strong><%= event.start_date %> to <%= event.end_date %></strong> (<%= event.duration_days %> day(s))
+  </p>
+
+  <div class="pill-list">
+    <span class="badge <%= event.status === 'active' ? 'badge-success' : event.status === 'planned' ? 'badge-info' : 'badge-muted' %>">
+      Status: <%= event.status %>
+    </span>
+    <span class="badge badge-info">Min Qualifying Days: <%= event.qualifying_days_required %></span>
+    <% if (event.parent_event_title) { %>
+      <span class="badge badge-info">Parent Initial Event: <%= event.parent_event_title %></span>
+    <% } %>
+  </div>
+
+  <div id="event-detail-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canWrite) { %>
+    <form id="update-event-form" class="grid-form" data-event-id="<%= event.id %>" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="detail_title">Title</label>
+        <input id="detail_title" name="title" value="<%= event.title %>" required maxlength="180">
+      </div>
+      <div>
+        <label for="detail_venue">Venue</label>
+        <input id="detail_venue" name="venue" value="<%= event.venue %>" required maxlength="180">
+      </div>
+      <div>
+        <label for="detail_status">Lifecycle Status</label>
+        <select id="detail_status" name="status">
+          <option value="planned" <%= event.status === 'planned' ? 'selected' : '' %>>Planned</option>
+          <option value="active" <%= event.status === 'active' ? 'selected' : '' %>>Active</option>
+          <option value="closed" <%= event.status === 'closed' ? 'selected' : '' %>>Closed</option>
+          <option value="cancelled" <%= event.status === 'cancelled' ? 'selected' : '' %>>Cancelled</option>
+        </select>
+      </div>
+      <div>
+        <label for="detail_start_date">Start Date (editable while planned)</label>
+        <input id="detail_start_date" name="start_date" type="date" value="<%= event.start_date %>" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+      </div>
+      <div>
+        <label for="detail_end_date">End Date (editable while planned)</label>
+        <input id="detail_end_date" name="end_date" type="date" value="<%= event.end_date %>" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Event</button>
+      </div>
+    </form>
+  <% } %>
+</section>
+
+<section class="card reveal">
+  <p class="eyebrow">Auto-Generated Schedule</p>
+  <h2>Training Days (<%= event.days.length %>)</h2>
+  <div class="pill-list">
+    <% for (const d of event.days) { %>
+      <span class="badge badge-info">Day <%= d.day_number %>: <%= d.session_date %></span>
+    <% } %>
+  </div>
+</section>
+
+<% if (canWrite && event.status !== 'closed' && event.status !== 'cancelled') { %>
+  <section class="card reveal">
+    <p class="eyebrow">Teacher Invitations (FR-019, FR-020)</p>
+    <h2>Invite Eligible Teachers</h2>
+    <% if (eligibleTeachers.length === 0) { %>
+      <p class="muted">No additional uninvited active teachers found in this event's county/category.</p>
+    <% } else { %>
+      <form id="invite-teachers-form" data-event-id="<%= event.id %>" data-csrf="<%= csrfToken %>">
+        <div class="checkbox-grid">
+          <% for (const t of eligibleTeachers) { %>
+            <label class="checkbox-card">
+              <input type="checkbox" name="teacher_ids" value="<%= t.id %>">
+              <span>
+                <strong><%= t.full_name %></strong>
+                <div class="muted"><%= t.school_name %><%= t.tsc_number ? ' · ' + t.tsc_number : '' %></div>
+              </span>
+            </label>
+          <% } %>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Send Invitations</button>
+        </div>
+      </form>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="card reveal">
+  <p class="eyebrow">Historical Snapshot Roster</p>
+  <h2>Invited Teachers (<%= event.invitations.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Teacher</th>
+          <th>TSC Number</th>
+          <th>School (Snapshot)</th>
+          <th>Category (Snapshot)</th>
+          <th>Status</th>
+          <% if (canWrite) { %>
+            <th>Actions</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (event.invitations.length === 0) { %>
+          <tr>
+            <td colspan="<%= canWrite ? 6 : 5 %>" class="muted">No teachers invited yet.</td>
+          </tr>
+        <% } %>
+        <% for (const inv of event.invitations) { %>
+          <tr>
+            <td data-label="Teacher">
+              <strong><%= inv.teacher_name %></strong>
+              <div class="muted"><%= [inv.teacher_phone, inv.teacher_email].filter(Boolean).join(' · ') || 'No contact' %></div>
+            </td>
+            <td data-label="TSC Number"><%= inv.tsc_number || '—' %></td>
+            <td data-label="School (Snapshot)">
+              <strong><%= inv.school_name_snapshot %></strong>
+              <% if (Number(inv.current_school_id) !== Number(inv.school_id_snapshot)) { %>
+                <div class="muted">Current school: <%= inv.current_school_name %></div>
+              <% } %>
+            </td>
+            <td data-label="Category (Snapshot)">
+              <span class="badge badge-info"><%= inv.school_category_name_snapshot %></span>
+            </td>
+            <td data-label="Status">
+              <span class="badge <%= inv.invitation_status === 'confirmed' ? 'badge-success' : inv.invitation_status === 'cancelled' ? 'badge-muted' : 'badge-info' %>">
+                <%= inv.invitation_status %>
+              </span>
+            </td>
+            <% if (canWrite) { %>
+              <td data-label="Actions">
+                <div class="action-row">
+                  <% if (inv.invitation_status !== 'confirmed') { %>
+                    <button
+                      type="button"
+                      class="btn btn-primary js-invitation-status"
+                      data-event-id="<%= event.id %>"
+                      data-invitation-id="<%= inv.id %>"
+                      data-status="confirmed"
+                      data-csrf="<%= csrfToken %>">
+                      Confirm
+                    </button>
+                  <% } %>
+                  <% if (inv.invitation_status !== 'cancelled') { %>
+                    <button
+                      type="button"
+                      class="btn btn-secondary js-invitation-status"
+                      data-event-id="<%= event.id %>"
+                      data-invitation-id="<%= inv.id %>"
+                      data-status="cancelled"
+                      data-csrf="<%= csrfToken %>">
+                      Cancel
+                    </button>
+                  <% } %>
+                </div>
+              </td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/training-event-detail.js" defer></script>
+<%- include('partials/footer') %>

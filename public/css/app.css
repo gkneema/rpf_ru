@@ -367,6 +367,31 @@ body {
   padding: 0.35rem 0.55rem;
 }
 
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.checkbox-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  margin-bottom: 0;
+}
+
+.checkbox-card input[type="checkbox"] {
+  width: auto;
+  min-height: auto;
+  margin-top: 0.25rem;
+}
+
 label {
   display: block;
   font-size: 0.85rem;

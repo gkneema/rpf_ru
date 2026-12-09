@@ -1,0 +1,72 @@
+const express = require('express');
+const { requireAuth, requirePermission, getAllowedCountyIds } = require('../middleware/auth');
+const { parsePositiveInt } = require('../middleware/validate');
+const { formatNairobi } = require('../utils/dates');
+const { asyncHandler } = require('../utils/apiResponse');
+const trainingService = require('../modules/training/training.service');
+const countiesService = require('../modules/counties/counties.service');
+const settingsService = require('../modules/settings/settings.service');
+
+const router = express.Router();
+
+router.get(
+  '/training-events',
+  requireAuth,
+  requirePermission(['training:view', 'training:write']),
+  asyncHandler(async (req, res) => {
+    const allowedCountyIds = getAllowedCountyIds(req.user);
+    const canWrite = req.user.permissions.has('training:write');
+
+    const [eventsRes, initialEventsRes, counties, categories] = await Promise.all([
+      trainingService.listTrainingEvents({ queryParams: req.query, user: req.user }),
+      canWrite
+        ? trainingService.listTrainingEvents({ queryParams: { event_type: 'initial', limit: 100 }, user: req.user })
+        : Promise.resolve({ items: [] }),
+      countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
+      settingsService.listSchoolCategories({ includeInactive: false })
+    ]);
+
+    return res.render('training_events', {
+      title: 'Training Events · RU RPF',
+      events: eventsRes.items,
+      meta: eventsRes.meta,
+      initialEvents: initialEventsRes.items,
+      counties,
+      categories,
+      canWrite,
+      filters: {
+        search: req.query.search || '',
+        event_type: req.query.event_type || '',
+        county_id: req.query.county_id || '',
+        status: req.query.status || ''
+      },
+      todayIso: new Date().toISOString().slice(0, 10),
+      formatNairobi
+    });
+  })
+);
+
+router.get(
+  '/training-events/:id',
+  requireAuth,
+  requirePermission(['training:view', 'training:write']),
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.id, 'eventId');
+    const canWrite = req.user.permissions.has('training:write');
+
+    const [event, eligibleTeachers] = await Promise.all([
+      trainingService.getTrainingEventById(eventId, { user: req.user }),
+      canWrite ? trainingService.listEligibleTeachersForInvitation(eventId, { user: req.user }) : Promise.resolve([])
+    ]);
+
+    return res.render('training_event_detail', {
+      title: `${event.title} · RU RPF`,
+      event,
+      eligibleTeachers,
+      canWrite,
+      formatNairobi
+    });
+  })
+);
+
+module.exports = router;

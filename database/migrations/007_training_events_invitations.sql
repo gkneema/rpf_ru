@@ -1,0 +1,60 @@
+CREATE TABLE IF NOT EXISTS training_events (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_type ENUM('initial', 'review') NOT NULL,
+  parent_initial_event_id BIGINT UNSIGNED NULL,
+  county_id BIGINT UNSIGNED NOT NULL,
+  school_category_id BIGINT UNSIGNED NULL,
+  title VARCHAR(180) NOT NULL,
+  venue VARCHAR(180) NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  duration_days INT UNSIGNED NOT NULL DEFAULT 1,
+  qualifying_days_required INT UNSIGNED NOT NULL DEFAULT 1,
+  status ENUM('planned', 'active', 'closed', 'cancelled') NOT NULL DEFAULT 'planned',
+  notes VARCHAR(500) NULL,
+  created_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_te_county_status (county_id, status),
+  KEY idx_te_type_dates (event_type, start_date, end_date),
+  KEY idx_te_parent (parent_initial_event_id),
+  CONSTRAINT fk_te_parent FOREIGN KEY (parent_initial_event_id) REFERENCES training_events (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_te_county FOREIGN KEY (county_id) REFERENCES counties (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_te_category FOREIGN KEY (school_category_id) REFERENCES school_categories (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_te_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS training_days (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  day_number INT UNSIGNED NOT NULL,
+  session_date DATE NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_training_days_event_day (event_id, day_number),
+  UNIQUE KEY uq_training_days_event_date (event_id, session_date),
+  CONSTRAINT fk_training_days_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS training_invitations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  teacher_id BIGINT UNSIGNED NOT NULL,
+  school_id_snapshot BIGINT UNSIGNED NOT NULL,
+  school_category_id_snapshot BIGINT UNSIGNED NOT NULL,
+  invitation_status ENUM('invited', 'confirmed', 'replaced', 'cancelled') NOT NULL DEFAULT 'invited',
+  notes VARCHAR(255) NULL,
+  invited_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_training_invitations_event_teacher (event_id, teacher_id),
+  KEY idx_ti_event_status (event_id, invitation_status),
+  KEY idx_ti_teacher (teacher_id),
+  CONSTRAINT fk_ti_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ti_teacher FOREIGN KEY (teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ti_school_snap FOREIGN KEY (school_id_snapshot) REFERENCES schools (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ti_category_snap FOREIGN KEY (school_category_id_snapshot) REFERENCES school_categories (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ti_invited_by FOREIGN KEY (invited_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
