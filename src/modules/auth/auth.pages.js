@@ -9,6 +9,7 @@ const { asyncHandler } = require('../../utils/apiResponse');
 const authService = require('./auth.service');
 const usersService = require('../users/users.service');
 const countiesService = require('../counties/counties.service');
+const schoolsService = require('../schools/schools.service');
 const { listAuditLogs, recordAudit } = require('../audit/audit.service');
 
 const router = express.Router();
@@ -79,11 +80,12 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const allowedCountyIds = getAllowedCountyIds(req.user);
-    const [userStats, auditStats, counties, targetStats] = await Promise.all([
+    const [userStats, auditStats, counties, targetStats, schoolsRes] = await Promise.all([
       query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
       query('SELECT COUNT(*) AS total_events FROM audit_logs'),
       countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
-      query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1')
+      query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1'),
+      schoolsService.listSchools({ queryParams: { limit: 1 }, allowedCountyIds })
     ]);
     return res.render('dashboard', {
       title: 'Dashboard · RU RPF',
@@ -95,6 +97,7 @@ router.get(
         auditEvents: Number(auditStats[0]?.total_events || 0),
         activeCounties: counties.length,
         assignedCounties: counties.filter((c) => c.active_trainer_id).length,
+        activeSchools: Number(schoolsRes.meta?.total || 0),
         activeTargets: Number(targetStats[0]?.active_targets || 0),
         permissionsCount: req.user.permissions.size
       }

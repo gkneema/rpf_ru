@@ -8,6 +8,7 @@ const auditRoutes = require('../modules/audit/audit.routes');
 const settingsRoutes = require('../modules/settings/settings.routes');
 const countiesRoutes = require('../modules/counties/counties.routes');
 const targetsRoutes = require('../modules/targets/targets.routes');
+const schoolsRoutes = require('../modules/schools/schools.routes');
 
 const router = express.Router();
 
@@ -38,5 +39,6 @@ router.use('/audit-logs', auditRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/counties', countiesRoutes);
 router.use('/targets', targetsRoutes);
+router.use('/schools', schoolsRoutes);
 
 module.exports = router;

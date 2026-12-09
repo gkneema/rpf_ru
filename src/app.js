@@ -14,6 +14,7 @@ const {
 } = require('./middleware/security');
 const authPages = require('./modules/auth/auth.pages');
 const governancePages = require('./routes/governance.pages');
+const registersPages = require('./routes/registers.pages');
 const apiV1Router = require('./routes/api.v1');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -104,6 +105,7 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
 
   app.use('/', authPages);
   app.use('/', governancePages);
+  app.use('/', registersPages);
   app.use('/api/v1', apiV1Router);
 
   app.use(notFoundHandler);

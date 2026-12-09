@@ -1,0 +1,182 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Central Master Register (FR-006–FR-009)</p>
+  <h1>Central School Register</h1>
+  <p class="muted">
+    Register and maintain participating schools by county and school category. Built-in duplicate screening checks both institution codes and normalized county school names before persistence.
+  </p>
+
+  <div id="schools-feedback" class="alert hidden" role="status"></div>
+  <div id="duplicate-screening-panel" class="alert alert-warning hidden" role="status"></div>
+
+  <% if (canWrite) { %>
+    <form id="create-school-form" class="grid-form" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="school_county_id">County</label>
+        <select id="school_county_id" name="county_id" required>
+          <% for (const c of counties) { %>
+            <option value="<%= c.id %>"><%= c.code %> — <%= c.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="school_category_id">School Category</label>
+        <select id="school_category_id" name="school_category_id" required>
+          <% for (const cat of categories) { %>
+            <option value="<%= cat.id %>"><%= cat.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="school_name">School Name</label>
+        <input id="school_name" name="name" placeholder="e.g. St. Mary's Primary School" required maxlength="180">
+      </div>
+      <div>
+        <label for="institution_code">Institution / NEMIS Code (optional)</label>
+        <input id="institution_code" name="institution_code" placeholder="e.g. SCH-00123" maxlength="64">
+      </div>
+      <div>
+        <label for="sub_county">Sub-County (optional)</label>
+        <input id="sub_county" name="sub_county" placeholder="e.g. Kasarani" maxlength="120">
+      </div>
+      <div>
+        <label for="contact_name">Headteacher / Contact Name</label>
+        <input id="contact_name" name="contact_name" placeholder="Optional" maxlength="150">
+      </div>
+      <div>
+        <label for="contact_phone">Contact Phone</label>
+        <input id="contact_phone" name="contact_phone" placeholder="+2547..." maxlength="40">
+      </div>
+      <div>
+        <label for="contact_email">Contact Email</label>
+        <input id="contact_email" name="contact_email" type="email" placeholder="school@example.org" maxlength="190">
+      </div>
+      <div class="form-actions action-row">
+        <button type="button" id="btn-screen-duplicates" class="btn btn-secondary">Screen Duplicates</button>
+        <button type="submit" class="btn btn-primary">Register School</button>
+      </div>
+    </form>
+  <% } %>
+
+  <form method="GET" action="/schools" class="inline-filter">
+    <input
+      type="text"
+      name="search"
+      value="<%= filters.search %>"
+      placeholder="Search name, code, sub-county...">
+    <select name="county_id" class="compact-input" aria-label="Filter by county">
+      <option value="">All Accessible Counties</option>
+      <% for (const c of counties) { %>
+        <option value="<%= c.id %>" <%= String(filters.county_id) === String(c.id) ? 'selected' : '' %>>
+          <%= c.code %> — <%= c.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="school_category_id" class="compact-input" aria-label="Filter by category">
+      <option value="">All Categories</option>
+      <% for (const cat of categories) { %>
+        <option value="<%= cat.id %>" <%= String(filters.school_category_id) === String(cat.id) ? 'selected' : '' %>>
+          <%= cat.name %>
+        </option>
+      <% } %>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/schools" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <p class="muted">Showing <strong><%= schools.length %></strong> of <strong><%= meta.total %></strong> school(s).</p>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>School Name</th>
+          <th>Code</th>
+          <th>County &amp; Sub-County</th>
+          <th>Category</th>
+          <th>Contact</th>
+          <th>Status</th>
+          <% if (canWrite) { %>
+            <th>Actions</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (schools.length === 0) { %>
+          <tr>
+            <td colspan="<%= canWrite ? 7 : 6 %>" class="muted">No schools registered in this view yet.</td>
+          </tr>
+        <% } %>
+        <% for (const s of schools) { %>
+          <tr>
+            <td data-label="School Name">
+              <% if (canWrite) { %>
+                <input
+                  type="text"
+                  class="compact-input js-school-name"
+                  data-school-id="<%= s.id %>"
+                  value="<%= s.name %>"
+                  aria-label="School name for <%= s.name %>">
+              <% } else { %>
+                <strong><%= s.name %></strong>
+              <% } %>
+            </td>
+            <td data-label="Code">
+              <% if (canWrite) { %>
+                <input
+                  type="text"
+                  class="compact-input js-school-code"
+                  data-school-id="<%= s.id %>"
+                  value="<%= s.institution_code || '' %>"
+                  placeholder="None"
+                  aria-label="Institution code for <%= s.name %>">
+              <% } else { %>
+                <%= s.institution_code || '—' %>
+              <% } %>
+            </td>
+            <td data-label="County &amp; Sub-County">
+              <strong><%= s.county_code %> — <%= s.county_name %></strong>
+              <div class="muted"><%= s.sub_county || 'Sub-county not set' %></div>
+            </td>
+            <td data-label="Category">
+              <span class="badge badge-info"><%= s.school_category_name %></span>
+            </td>
+            <td data-label="Contact">
+              <div><%= s.contact_name || '—' %></div>
+              <div class="muted"><%= [s.contact_phone, s.contact_email].filter(Boolean).join(' · ') || 'No contact info' %></div>
+            </td>
+            <td data-label="Status">
+              <span class="badge <%= s.is_active ? 'badge-success' : 'badge-muted' %>">
+                <%= s.is_active ? 'Active' : 'Inactive' %>
+              </span>
+            </td>
+            <% if (canWrite) { %>
+              <td data-label="Actions">
+                <div class="action-row">
+                  <button
+                    type="button"
+                    class="btn btn-primary js-save-school"
+                    data-school-id="<%= s.id %>"
+                    data-csrf="<%= csrfToken %>">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary js-toggle-school"
+                    data-school-id="<%= s.id %>"
+                    data-next-active="<%= s.is_active ? '0' : '1' %>"
+                    data-csrf="<%= csrfToken %>">
+                    <%= s.is_active ? 'Deactivate' : 'Activate' %>
+                  </button>
+                </div>
+              </td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/schools.js" defer></script>
+<%- include('partials/footer') %>

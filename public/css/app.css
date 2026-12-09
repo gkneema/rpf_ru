@@ -461,6 +461,17 @@ select:focus {
   border: 1px solid #a7f3d0;
 }
 
+.alert-warning {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.alert ul {
+  margin: 0.4rem 0 0.65rem;
+  padding-left: 1.25rem;
+}
+
 .hidden {
   display: none;
 }

@@ -28,6 +28,9 @@
         <div id="nav-drawer" class="nav-drawer">
           <nav class="nav-links" aria-label="Main navigation">
             <a href="/dashboard">Dashboard</a>
+            <% if (userPermissions.has('schools:view') || userPermissions.has('schools:write')) { %>
+              <a href="/schools">Schools</a>
+            <% } %>
             <% if (userPermissions.has('counties:view') || userPermissions.has('counties:manage')) { %>
               <a href="/admin/counties">Counties</a>
             <% } %>
