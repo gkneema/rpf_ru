@@ -7,10 +7,21 @@ const { toMysqlUtcDatetime } = require('../../utils/dates');
 const { recordAudit } = require('../audit/audit.service');
 
 const BCRYPT_ROUNDS = 12;
+const DUMMY_BCRYPT_HASH = '$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
 
 function hashPassword(password) {
-  if (typeof password !== 'string' || password.length < 8) {
-    throw new AppError(422, 'WEAK_PASSWORD', 'Password must be at least 8 characters long.');
+  if (
+    typeof password !== 'string' ||
+    password.length < 10 ||
+    !/[a-z]/.test(password) ||
+    !/[A-Z]/.test(password) ||
+    !/\d/.test(password)
+  ) {
+    throw new AppError(
+      422,
+      'WEAK_PASSWORD',
+      'Password must be at least 10 characters and include uppercase, lowercase, and a number.'
+    );
   }
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
@@ -22,7 +33,7 @@ function hashResetToken(token) {
 async function authenticateUser({ email, password, ipAddress }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   const rows = await query(
-    `SELECT id, full_name, email, password_hash, scope_type, is_active,
+    `SELECT id, full_name, email, password_hash, scope_type, is_active, session_version,
             failed_login_attempts, locked_until
      FROM users
      WHERE email = ?
@@ -32,6 +43,8 @@ async function authenticateUser({ email, password, ipAddress }) {
 
   const user = rows[0];
   if (!user) {
+    // Perform dummy bcrypt work to mitigate user-enumeration timing side channels
+    await bcrypt.compare(String(password || ''), DUMMY_BCRYPT_HASH);
     await recordAudit({
       actorUserId: null,
       action: 'auth.login_failed',
@@ -108,7 +121,8 @@ async function authenticateUser({ email, password, ipAddress }) {
     id: Number(user.id),
     fullName: user.full_name,
     email: user.email,
-    scopeType: user.scope_type
+    scopeType: user.scope_type,
+    sessionVersion: Number(user.session_version || 1)
   };
 }
 
@@ -125,11 +139,10 @@ async function changeUserPassword({ userId, currentPassword, newPassword, ipAddr
   }
 
   const nextHash = await hashPassword(newPassword);
-  await query('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
-    nextHash,
-    toMysqlUtcDatetime(),
-    userId
-  ]);
+  await query(
+    'UPDATE users SET password_hash = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?',
+    [nextHash, toMysqlUtcDatetime(), userId]
+  );
 
   await recordAudit({
     actorUserId: userId,
@@ -151,12 +164,18 @@ async function requestPasswordReset({ email, ipAddress, onTokenGenerated = null 
 
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashResetToken(rawToken);
+  const nowUtc = toMysqlUtcDatetime();
   const expiresAt = toMysqlUtcDatetime(new Date(Date.now() + 60 * 60 * 1000));
+
+  await query(
+    'UPDATE user_password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL',
+    [nowUtc, user.id]
+  );
 
   await query(
     `INSERT INTO user_password_resets (user_id, token_hash, expires_at, created_at)
      VALUES (?, ?, ?, ?)`,
-    [user.id, tokenHash, expiresAt, toMysqlUtcDatetime()]
+    [user.id, tokenHash, expiresAt, nowUtc]
   );
 
   await recordAudit({
@@ -200,7 +219,7 @@ async function resetPasswordWithToken({ token, newPassword, ipAddress }) {
 
     await conn.execute(
       `UPDATE users
-       SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+       SET password_hash = ?, session_version = session_version + 1, failed_login_attempts = 0, locked_until = NULL, updated_at = ?
        WHERE id = ?`,
       [nextHash, nowUtc, resetRow.user_id]
     );

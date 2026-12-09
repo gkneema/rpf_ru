@@ -11,6 +11,7 @@
   if (createForm) {
     createForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      window.RpfUi?.startLoading();
       const formData = new FormData(createForm);
       const countyRaw = String(formData.get('county_id') || '').trim();
       const payload = {
@@ -26,41 +27,54 @@
         ]
       };
 
-      const res = await fetch('/api/v1/users', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-csrf-token': createForm.dataset.csrf || ''
-        },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showFeedback(data?.error?.message || 'Failed to create user.', true);
-        return;
+      try {
+        const res = await fetch('/api/v1/users', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-csrf-token': createForm.dataset.csrf || ''
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(data?.error?.message || 'Failed to create user.', true);
+          window.RpfUi?.doneLoading();
+          return;
+        }
+        window.location.reload();
+      } catch (_err) {
+        showFeedback('Network error creating user.', true);
+        window.RpfUi?.doneLoading();
       }
-      window.location.reload();
     });
   }
 
   document.querySelectorAll('.js-toggle-user').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      window.RpfUi?.startLoading();
       const userId = btn.dataset.userId;
       const nextActive = btn.dataset.nextActive === '1';
-      const res = await fetch(`/api/v1/users/${userId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-csrf-token': btn.dataset.csrf || ''
-        },
-        body: JSON.stringify({ is_active: nextActive })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showFeedback(data?.error?.message || 'Failed to update user status.', true);
-        return;
+      try {
+        const res = await fetch(`/api/v1/users/${userId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-csrf-token': btn.dataset.csrf || ''
+          },
+          body: JSON.stringify({ is_active: nextActive })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(data?.error?.message || 'Failed to update user status.', true);
+          window.RpfUi?.doneLoading();
+          return;
+        }
+        window.location.reload();
+      } catch (_err) {
+        showFeedback('Network error updating user.', true);
+        window.RpfUi?.doneLoading();
       }
-      window.location.reload();
     });
   });
 })();

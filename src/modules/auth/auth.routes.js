@@ -42,7 +42,7 @@ router.post(
       ipAddress: req.ip
     });
 
-    const csrfToken = await establishAuthenticatedSession(req, user.id);
+    const csrfToken = await establishAuthenticatedSession(req, user.id, user.sessionVersion);
 
     return sendSuccess(res, {
       user,

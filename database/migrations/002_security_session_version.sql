@@ -1,0 +1,2 @@
+ALTER TABLE users
+  ADD COLUMN session_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER is_active;

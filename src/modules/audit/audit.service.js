@@ -83,9 +83,14 @@ async function listAuditLogs({ queryParams = {}, allowedCountyIds = null }) {
     where.push('al.action LIKE ?');
     params.push(`%${String(queryParams.action)}%`);
   }
-  if (queryParams.actorUserId) {
+  if (queryParams.actorUserId !== undefined && queryParams.actorUserId !== '') {
+    const actorId = Number(queryParams.actorUserId);
+    if (!Number.isInteger(actorId) || actorId <= 0) {
+      const { AppError } = require('../../utils/apiResponse');
+      throw new AppError(422, 'INVALID_IDENTIFIER', 'actorUserId must be a positive integer.');
+    }
     where.push('al.actor_user_id = ?');
-    params.push(Number(queryParams.actorUserId));
+    params.push(actorId);
   }
 
   // If caller is county-scoped, restrict to logs acted by users assigned to those counties

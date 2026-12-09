@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const config = require('../../config/env');
+const { query } = require('../../config/db');
 const { requireAuth, requirePermission, getAllowedCountyIds } = require('../../middleware/auth');
 const { establishAuthenticatedSession } = require('../../middleware/csrf');
 const { formatNairobi } = require('../../utils/dates');
@@ -23,7 +24,7 @@ router.get('/login', (req, res) => {
     return res.redirect('/dashboard');
   }
   return res.render('login', {
-    title: 'Sign In · Grant M&E System',
+    title: 'Sign In · RU RPF',
     errorMessage: null,
     email: ''
   });
@@ -41,11 +42,11 @@ router.post(
         password,
         ipAddress: req.ip
       });
-      await establishAuthenticatedSession(req, user.id);
+      await establishAuthenticatedSession(req, user.id, user.sessionVersion);
       return res.redirect('/dashboard');
     } catch (err) {
       return res.status(err.statusCode || 401).render('login', {
-        title: 'Sign In · Grant M&E System',
+        title: 'Sign In · RU RPF',
         errorMessage: err.message,
         email
       });
@@ -72,13 +73,27 @@ router.post(
   })
 );
 
-router.get('/dashboard', requireAuth, (req, res) => {
-  return res.render('dashboard', {
-    title: 'Dashboard · Grant M&E System',
-    timezone: config.timezone,
-    nowNairobi: formatNairobi(new Date())
-  });
-});
+router.get(
+  '/dashboard',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const [userStats, auditStats] = await Promise.all([
+      query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
+      query('SELECT COUNT(*) AS total_events FROM audit_logs')
+    ]);
+    return res.render('dashboard', {
+      title: 'Dashboard · RU RPF',
+      timezone: config.timezone,
+      nowNairobi: formatNairobi(new Date()),
+      stats: {
+        activeUsers: Number(userStats[0]?.active_users || 0),
+        totalUsers: Number(userStats[0]?.total_users || 0),
+        auditEvents: Number(auditStats[0]?.total_events || 0),
+        permissionsCount: req.user.permissions.size
+      }
+    });
+  })
+);
 
 router.get(
   '/admin/users',
@@ -90,7 +105,7 @@ router.get(
       usersService.listRoles()
     ]);
     return res.render('admin_users', {
-      title: 'Users & Roles · Grant M&E System',
+      title: 'Users & Roles · RU RPF',
       users: usersResult.items,
       meta: usersResult.meta,
       roles,
@@ -109,7 +124,7 @@ router.get(
       allowedCountyIds: getAllowedCountyIds(req.user)
     });
     return res.render('audit_logs', {
-      title: 'Audit Logs · Grant M&E System',
+      title: 'Audit Logs · RU RPF',
       logs: result.items,
       meta: result.meta,
       filters: req.query,

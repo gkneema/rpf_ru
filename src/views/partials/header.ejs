@@ -3,32 +3,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="<%= csrfToken || '' %>">
   <title><%= title %></title>
   <link rel="stylesheet" href="/public/css/app.css">
 </head>
 <body>
+  <div id="page-progress" class="page-progress" aria-hidden="true"></div>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="<%= currentUser ? '/dashboard' : '/' %>">Grant M&amp;E System</a>
+      <div class="brand-row">
+        <a class="brand" href="<%= currentUser ? '/dashboard' : '/' %>">RU RPF</a>
+        <% if (currentUser) { %>
+          <button
+            id="nav-toggle"
+            type="button"
+            class="nav-toggle"
+            aria-controls="nav-drawer"
+            aria-expanded="false">
+            Menu
+          </button>
+        <% } %>
+      </div>
       <% if (currentUser) { %>
-        <nav class="nav-links" aria-label="Main navigation">
-          <a href="/dashboard">Dashboard</a>
-          <% if (userPermissions.has('users:manage')) { %>
-            <a href="/admin/users">Users &amp; Roles</a>
-          <% } %>
-          <% if (userPermissions.has('audit:view')) { %>
-            <a href="/admin/audit-logs">Audit Logs</a>
-          <% } %>
-        </nav>
-        <div class="user-bar">
-          <span class="user-meta">
-            <strong><%= currentUser.fullName %></strong>
-            (<%= currentUser.roleNames.join(', ') || currentUser.scopeType %>)
-          </span>
-          <form method="POST" action="/logout" class="inline-form">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button type="submit" class="btn btn-secondary">Sign Out</button>
-          </form>
+        <div id="nav-drawer" class="nav-drawer">
+          <nav class="nav-links" aria-label="Main navigation">
+            <a href="/dashboard">Dashboard</a>
+            <% if (userPermissions.has('users:manage')) { %>
+              <a href="/admin/users">Users &amp; Roles</a>
+            <% } %>
+            <% if (userPermissions.has('audit:view')) { %>
+              <a href="/admin/audit-logs">Audit Logs</a>
+            <% } %>
+          </nav>
+          <div class="user-bar">
+            <span class="user-meta">
+              <strong><%= currentUser.fullName %></strong>
+              (<%= currentUser.roleNames.join(', ') || currentUser.scopeType %>)
+            </span>
+            <form method="POST" action="/logout" class="inline-form">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn btn-secondary">Sign Out</button>
+            </form>
+          </div>
         </div>
       <% } %>
     </div>

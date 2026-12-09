@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<section class="card">
+<section class="card reveal">
   <p class="eyebrow">Authenticated Workspace</p>
   <h1>Welcome, <%= currentUser.fullName %></h1>
   <p class="muted">
@@ -12,9 +12,56 @@
       <span class="badge badge-info"><%= roleName %></span>
     <% } %>
   </div>
+</section>
 
+<section class="kpi-grid">
+  <article class="kpi-card reveal">
+    <div class="kpi-label">Active System Users</div>
+    <div class="kpi-value" data-count-to="<%= stats.activeUsers %>"><%= stats.activeUsers %></div>
+    <div class="progress-track">
+      <div class="progress-fill" data-progress-pct="<%= stats.totalUsers > 0 ? Math.round((stats.activeUsers / stats.totalUsers) * 100) : 0 %>"></div>
+    </div>
+    <p class="muted">of <%= stats.totalUsers %> total accounts</p>
+  </article>
+
+  <article class="kpi-card reveal reveal-delay-1">
+    <div class="kpi-label">Assigned Permissions</div>
+    <div class="kpi-value" data-count-to="<%= stats.permissionsCount %>"><%= stats.permissionsCount %></div>
+    <div class="progress-track">
+      <div class="progress-fill" data-progress-pct="<%= Math.min(100, Math.round((stats.permissionsCount / 33) * 100)) %>"></div>
+    </div>
+    <p class="muted">Server-enforced RBAC rules</p>
+  </article>
+
+  <article class="kpi-card reveal reveal-delay-2">
+    <div class="kpi-label">Audit Events Logged</div>
+    <div class="kpi-value" data-count-to="<%= stats.auditEvents %>"><%= stats.auditEvents %></div>
+    <div class="progress-track">
+      <div class="progress-fill" data-progress-pct="100"></div>
+    </div>
+    <p class="muted">Immutable accountability trail</p>
+  </article>
+
+  <article class="kpi-card reveal reveal-delay-3">
+    <div class="kpi-label">Implementation Readiness</div>
+    <div class="ring-chart-wrap">
+      <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
+        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="16" data-ring-circ="251.2"></circle>
+      </svg>
+      <div>
+        <div class="kpi-value" data-count-to="16" data-count-suffix="%">16%</div>
+        <p class="muted">Security &amp; Auth Foundation Active</p>
+      </div>
+    </div>
+  </article>
+</section>
+
+<section class="card reveal">
+  <p class="eyebrow">Module Roadmap</p>
+  <h2>Upcoming Operational &amp; Analytics Modules</h2>
   <p class="muted">
-    Core analytical dashboards, county profiles, training registers, visits, and cascading modules will mount here across subsequent phases.
+    Project counties, teacher &amp; school registers, training logistics, school visits, curriculum cascading, report approvals, and Chart.js analytics will appear here across Phases 3–18.
   </p>
 </section>
 <%- include('partials/footer') %>

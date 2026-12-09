@@ -252,7 +252,10 @@ test('Phase 2 Auth, MySQL Session, CSRF, RBAC, Lockout, Reset, and Audit integra
 
     const dashRes = await fetch(`${baseUrl}/dashboard`, { headers: { Cookie: browserCookie } });
     assert.equal(dashRes.status, 200);
-    assert.match(await dashRes.text(), /Authenticated Workspace/);
+    const dashHtml = await dashRes.text();
+    assert.match(dashHtml, /RU RPF/);
+    assert.match(dashHtml, /Welcome, SA/);
+    assert.match(dashHtml, /Authenticated Workspace/);
 
     const usersPageRes = await fetch(`${baseUrl}/admin/users`, { headers: { Cookie: browserCookie } });
     assert.equal(usersPageRes.status, 200);

@@ -1,11 +1,17 @@
 const path = require('node:path');
 const express = require('express');
+const compression = require('compression');
 const helmet = require('helmet');
 const session = require('express-session');
 const config = require('./config/env');
 const { MySQLSessionStore } = require('./config/sessionStore');
 const { ensureCsrfToken, verifyCsrf } = require('./middleware/csrf');
 const { attachAuthContext } = require('./middleware/auth');
+const {
+  noCacheSensitive,
+  permissionsPolicy,
+  rejectParamPollution
+} = require('./middleware/security');
 const authPages = require('./modules/auth/auth.pages');
 const apiV1Router = require('./routes/api.v1');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
@@ -15,6 +21,7 @@ const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
  */
 function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
   const app = express();
+  app.disable('x-powered-by');
 
   if (config.trustProxy > 0) {
     app.set('trust proxy', config.trustProxy);
@@ -23,21 +30,37 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, 'views'));
 
-  app.use(helmet({
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:'],
-        objectSrc: ["'none'"]
-      }
-    }
-  }));
+  app.use(compression());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'"],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"]
+        }
+      },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
+    })
+  );
+  app.use(permissionsPolicy);
 
-  app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
-  app.use('/public', express.static(path.join(__dirname, '..', 'public')));
+  app.use(express.json({ limit: '256kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '256kb' }));
+  app.use(
+    '/public',
+    express.static(path.join(__dirname, '..', 'public'), {
+      etag: true,
+      maxAge: config.isProduction ? '7d' : '1h'
+    })
+  );
 
   const sessionStore = new MySQLSessionStore({ ttlMs: config.session.maxAgeMs });
   if (enableSessionCleanup) {
@@ -62,8 +85,10 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
     })
   );
 
+  app.use(rejectParamPollution);
   app.use(ensureCsrfToken);
   app.use(attachAuthContext);
+  app.use(noCacheSensitive);
   app.use(verifyCsrf);
 
   app.get('/', (req, res) => {
@@ -71,7 +96,7 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
       return res.redirect('/dashboard');
     }
     return res.render('home', {
-      title: 'Grant Implementation & M&E System',
+      title: 'RU RPF',
       timezone: config.timezone
     });
   });

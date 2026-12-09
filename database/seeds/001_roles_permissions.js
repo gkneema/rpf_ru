@@ -4,7 +4,7 @@ const config = require('../../src/config/env');
 const ROLES = [
   {
     code: 'super_admin',
-    name: 'Super Administrator',
+    name: 'SA',
     description: 'System configuration, user accounts, role permissions, project settings, and maintenance.'
   },
   {
@@ -167,7 +167,7 @@ async function seed(pool) {
       }
     }
 
-    // Bootstrap initial Super Administrator only when no users exist yet
+    // Bootstrap initial SA user only when no users exist yet
     const [countRows] = await conn.execute('SELECT COUNT(*) AS cnt FROM users');
     if (Number(countRows[0].cnt) === 0) {
       const seedEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@grantme.local').trim().toLowerCase();
@@ -176,7 +176,7 @@ async function seed(pool) {
         const hash = await bcrypt.hash(seedPassword, 12);
         const [uRes] = await conn.execute(
           `INSERT INTO users (full_name, email, password_hash, scope_type, is_active)
-           VALUES ('System Super Administrator', ?, ?, 'global', 1)`,
+           VALUES ('SA', ?, ?, 'global', 1)`,
           [seedEmail, hash]
         );
         await conn.execute(
@@ -185,6 +185,10 @@ async function seed(pool) {
           [uRes.insertId, roleIdByCode.get('super_admin')]
         );
       }
+    } else {
+      await conn.execute(
+        `UPDATE users SET full_name = 'SA' WHERE full_name = 'System Super Administrator'`
+      );
     }
 
     await conn.commit();

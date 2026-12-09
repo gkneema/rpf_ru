@@ -22,11 +22,12 @@ function ensureCsrfToken(req, res, next) {
 /**
  * Regenerates the session on login (mitigating session fixation) and rotates the CSRF token.
  */
-function establishAuthenticatedSession(req, userId) {
+function establishAuthenticatedSession(req, userId, sessionVersion = 1) {
   return new Promise((resolve, reject) => {
     req.session.regenerate((err) => {
       if (err) return reject(err);
       req.session.userId = userId;
+      req.session.sessionVersion = Number(sessionVersion || 1);
       req.session.csrfToken = generateCsrfToken();
       return req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve(req.session.csrfToken)));
     });

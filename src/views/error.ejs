@@ -1,17 +1,8 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= title %></title>
-  <link rel="stylesheet" href="/public/css/app.css">
-</head>
-<body>
-  <main class="shell-card">
-    <p class="eyebrow">HTTP <%= statusCode %></p>
-    <h1><%= title %></h1>
-    <p class="muted"><%= message %></p>
-    <p><a class="btn-link" href="/">Return Home</a></p>
-  </main>
-</body>
-</html>
+<%- include('partials/header') %>
+<section class="shell-card reveal">
+  <p class="eyebrow">HTTP <%= statusCode %></p>
+  <h1><%= title %></h1>
+  <p class="muted"><%= message %></p>
+  <p><a class="btn-link" href="/">Return Home</a></p>
+</section>
+<%- include('partials/footer') %>

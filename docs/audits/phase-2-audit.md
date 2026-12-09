@@ -1,7 +1,7 @@
-# Phase 2 Audit Report — Auth, MySQL Sessions, RBAC & Audit Logger
+# Phase 2 Audit Report — Auth, MySQL Sessions, RBAC, Security Hardening & Motion UI
 
-**Phase:** Phase 2 (Authentication, MySQL Sessions, RBAC, Scoping & Audit Logger)  
-**Spec Coverage:** Sec. 5, Sec. 11, AC-17  
+**Phase:** Phase 2 (Authentication, MySQL Sessions, RBAC, Audit Logger & Pre-Phase-3 Hardening)  
+**Spec Coverage:** Sec. 5, Sec. 11, Sec. 12, Sec. 13, AC-17  
 **Audit Date:** 2026-12-09  
 **Audit Result:** **PASS (Cleared for Phase 3)**
 
@@ -11,26 +11,18 @@
 
 | # | Audit Criterion | Status | Evidence / Verification |
 |---|---|---|---|
-| 1 | Passwords hashed using bcrypt (never plaintext) | **PASS** | `bcryptjs` cost 12 in `src/modules/auth/auth.service.js` & `001_roles_permissions.js`; DB hash verified matching `/^\$2[aby]\$/` in integration test |
-| 2 | MySQL-backed HTTP-only `SameSite=lax` session store & session fixation regeneration | **PASS** | `MySQLSessionStore` (`src/config/sessionStore.js`) persists sessions in `sessions`; `establishAuthenticatedSession()` rotates session ID and CSRF token on login |
-| 3 | CSRF enforcement on browser forms & authenticated state-changing APIs | **PASS** | `verifyCsrf` (`src/middleware/csrf.js`) uses `crypto.timingSafeEqual`; verified HTTP `403` when `_csrf` / `x-csrf-token` is omitted |
-| 4 | Brute-force lockout & IP rate limiting + single-use hashed password reset tokens | **PASS** | 5 failed logins lock account (`429 ACCOUNT_LOCKED`); `requestPasswordReset` / `resetPasswordWithToken` stores SHA-256 `token_hash` and rejects reuse (`400`) |
-| 5 | All 7 roles & 33 granular permissions seeded idempotently | **PASS** | `database/seeds/001_roles_permissions.js` executed cleanly via `npm run seed` |
-| 6 | Server-side RBAC + county scope enforcement (`AC-17`) & soft deactivation | **PASS** | `requirePermission` returns `403 FORBIDDEN`; `requireScope` returns `403 SCOPE_FORBIDDEN`; deactivated users immediately fail stale sessions (`401`) and logins (`403`) |
-| 7 | Centralized `audit_logs` with sensitive key redaction | **PASS** | `recordAudit` + `sanitizeSummary` redact `password`, `token`, `token_hash`, `password_hash`; lifecycle events verified in `audit_logs` |
-| 8 | SSR UI templates (`login`, `dashboard`, `admin_users`, `audit_logs`) & strict CSP | **PASS** | External script (`public/js/admin-users.js`), no inline JS, `Africa/Nairobi` formatting, all SSR routes tested HTTP `200`/`302` |
-| 9 | Automated test suite passes after final edit | **PASS** | `npm test`: **7/7 passed** (`phase1.health.test.js` + `phase2.auth.test.js`) |
+| 1 | Passwords hashed with bcrypt (`cost 12`), minimum 10-char mixed complexity, constant-time unknown-user dummy compare | **PASS** | `src/modules/auth/auth.service.js` (`DUMMY_BCRYPT_HASH`, `hashPassword`) |
+| 2 | MySQL-backed HTTP-only `SameSite=lax` session store + session fixation & CSRF rotation + `session_version` revocation | **PASS** | `src/config/sessionStore.js`, `002_security_session_version.sql`, `attachAuthContext` revokes stale sessions on password/role/active change |
+| 3 | CSRF enforcement on forms & authenticated state-changing APIs | **PASS** | `src/middleware/csrf.js` (`crypto.timingSafeEqual`); tested HTTP `403` without token |
+| 4 | Brute-force lockout, IP rate limit, single-use SHA-256 reset tokens (revoking older tokens) | **PASS** | `auth.service.js` & `auth.routes.js`; verified HTTP `429` lock & single-use token |
+| 5 | Strict HTTP security headers, no-cache on sensitive routes, and HTTP Parameter Pollution rejection | **PASS** | `helmet` (`script-src 'self'`, `style-src 'self'`, `frame-ancestors 'none'`), `Permissions-Policy`, `noCacheSensitive`, `rejectParamPollution` |
+| 6 | Privilege escalation & availability safeguards (`INVALID_ROLE`, self-deactivation & last-SA lock) | **PASS** | `src/modules/users/users.service.js` blocks nonexistent role FKs (`422`), self-deactivation (`409`), and demoting/disabling last active `SA` |
+| 7 | Server-side RBAC + county scope enforcement (`AC-17`) & immutable `audit_logs` | **PASS** | `requirePermission`, `requireScope`, `sanitizeSummary`, `actorUserId` validated |
+| 8 | Fast loading, smooth transitions, scroll/counter/chart animations & mobile responsiveness | **PASS** | `compression`, ETag static caching, `@view-transition`, link prefetching, top progress bar, bidirectional `IntersectionObserver` `.reveal`, `[data-count-to]`, `[data-progress-pct]`, SVG `[data-ring-pct]`, `#nav-toggle` mobile drawer, `.responsive-table` stacked mobile cards |
+| 9 | Dependency & Automated Test Audit | **PASS** | `npm audit --omit=dev`: **0 vulnerabilities** · `npm test`: **8/8 tests passed** |
 
 ---
 
-## 2. Findings Caught & Fixed During Phase 2 Audit
+## 2. Gate Decision
 
-1. **CSRF token rotation on login:** Added `establishAuthenticatedSession()` in `src/middleware/csrf.js` so `req.session.regenerate()` always initializes a fresh `csrfToken` inside the new authenticated session.
-2. **Unauthenticated session bloat & headers-sent guard:** Restricted anonymous CSRF token allocation to `GET /login` and `GET /api/v1/auth/csrf` so stateless `GET /` and `404` probes do not write rows into MySQL `sessions`, and added `if (res.headersSent) return next(err)` in `src/middleware/errorHandler.js`.
-3. **Strict county+event scope guard:** Tightened `requireScope` in `src/middleware/auth.js` so county-scoped users checking an event must also validate the event's `county_id` (`typeof getCountyId === 'function'`).
-
----
-
-## 3. Gate Decision
-
-Phase 2 passes all criteria. Cleared to proceed to **Phase 3 — Project Config, Counties, Trainer History & Targets (`FR-001`–`FR-005`, `AC-01`)**.
+Phase 2 and all pre-Phase-3 security, performance, animation, and mobile-responsiveness standards pass 100% of audit checks. Cleared to proceed to **Phase 3 — Project Config, Counties, Trainer History & Targets (`FR-001`–`FR-005`, `AC-01`)**.

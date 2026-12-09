@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<section class="card">
+<section class="card reveal">
   <p class="eyebrow">Accountability</p>
   <h1>Audit Trail Logs</h1>
   <form method="GET" action="/admin/audit-logs" class="inline-filter">
@@ -8,8 +8,8 @@
     <button type="submit" class="btn btn-secondary">Filter</button>
   </form>
 
-  <div class="table-wrap">
-    <table>
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
       <thead>
         <tr>
           <th>When (EAT)</th>
@@ -23,12 +23,12 @@
       <tbody>
         <% for (const row of logs) { %>
           <tr>
-            <td><%= formatNairobi(row.created_at) %></td>
-            <td><%= row.actor_name || 'System / Anonymous' %></td>
-            <td><code><%= row.action %></code></td>
-            <td><%= row.entity_type %> <%= row.entity_id ? '#' + row.entity_id : '' %></td>
-            <td><code><%= row.summary_json ? (typeof row.summary_json === 'string' ? row.summary_json : JSON.stringify(row.summary_json)) : '-' %></code></td>
-            <td><%= row.ip_address || '-' %></td>
+            <td data-label="When (EAT)"><%= formatNairobi(row.created_at) %></td>
+            <td data-label="Actor"><%= row.actor_name || 'System / Anonymous' %></td>
+            <td data-label="Action"><code><%= row.action %></code></td>
+            <td data-label="Entity"><%= row.entity_type %> <%= row.entity_id ? '#' + row.entity_id : '' %></td>
+            <td data-label="Summary"><code><%= row.summary_json ? (typeof row.summary_json === 'string' ? row.summary_json : JSON.stringify(row.summary_json)) : '-' %></code></td>
+            <td data-label="IP"><%= row.ip_address || '-' %></td>
           </tr>
         <% } %>
       </tbody>

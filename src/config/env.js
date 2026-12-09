@@ -6,8 +6,14 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const isProduction = NODE_ENV === 'production';
 
-if (isProduction && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) {
-  throw new Error('SESSION_SECRET must be set to at least 32 characters in production.');
+if (
+  isProduction &&
+  (!process.env.SESSION_SECRET ||
+    process.env.SESSION_SECRET.length < 32 ||
+    process.env.SESSION_SECRET.includes('replace-with') ||
+    process.env.SESSION_SECRET.includes('dev-only'))
+) {
+  throw new Error('SESSION_SECRET must be set to a strong random secret (>= 32 chars) in production.');
 }
 
 const config = {

@@ -48,7 +48,7 @@ test('Express app serves home page and structured 404 JSON envelope', async () =
     const homeRes = await fetch(`${baseUrl}/`);
     assert.equal(homeRes.status, 200);
     const homeHtml = await homeRes.text();
-    assert.match(homeHtml, /Grant Implementation/);
+    assert.match(homeHtml, /RU RPF/);
 
     const missingApiRes = await fetch(`${baseUrl}/api/v1/does-not-exist`);
     assert.equal(missingApiRes.status, 404);

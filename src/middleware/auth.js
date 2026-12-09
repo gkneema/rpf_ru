@@ -14,13 +14,17 @@ async function attachAuthContext(req, res, next) {
 
   try {
     const userRows = await query(
-      `SELECT id, full_name, email, phone, scope_type, is_active
+      `SELECT id, full_name, email, phone, scope_type, is_active, session_version
        FROM users WHERE id = ? LIMIT 1`,
       [userId]
     );
     const user = userRows[0];
 
-    if (!user || !user.is_active) {
+    const sessionVersionMatches =
+      user &&
+      Number(req.session.sessionVersion || 1) === Number(user.session_version || 1);
+
+    if (!user || !user.is_active || !sessionVersionMatches) {
       req.session.destroy(() => {});
       return next();
     }
