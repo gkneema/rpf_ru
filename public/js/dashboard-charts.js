@@ -164,6 +164,16 @@
     }
   }
 
+  function syncExportLinks(params) {
+    document.querySelectorAll('[data-export-format]').forEach((link) => {
+      const fmt = link.dataset.exportFormat;
+      if (!fmt) return;
+      const exportParams = new URLSearchParams(params.toString());
+      exportParams.set('format', fmt);
+      link.setAttribute('href', `/api/v1/exports/dashboard?${exportParams.toString()}`);
+    });
+  }
+
   async function loadSummary() {
     if (!filterForm) return;
     const fd = new FormData(filterForm);
@@ -172,6 +182,7 @@
     params.set('mode', String(mode));
     if (fd.get('county_id')) params.set('county_id', String(fd.get('county_id')));
     if (fd.get('school_category_id')) params.set('school_category_id', String(fd.get('school_category_id')));
+    syncExportLinks(params);
 
     window.RpfUi?.startLoading();
     try {

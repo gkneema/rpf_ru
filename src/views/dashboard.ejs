@@ -39,6 +39,11 @@
         <% } %>
       </select>
       <button type="submit" class="btn btn-primary">Apply Filters</button>
+      <% if (userPermissions.has('exports:run')) { %>
+        <a id="dash-export-csv" data-export-format="csv" href="/api/v1/exports/dashboard?format=csv&amp;mode=<%= defaultMode %>" class="btn btn-secondary">Export CSV</a>
+        <a id="dash-export-xlsx" data-export-format="xlsx" href="/api/v1/exports/dashboard?format=xlsx&amp;mode=<%= defaultMode %>" class="btn btn-secondary">Export Excel</a>
+        <a id="dash-export-pdf" data-export-format="pdf" href="/api/v1/exports/dashboard?format=pdf&amp;mode=<%= defaultMode %>" class="btn btn-secondary">Export PDF</a>
+      <% } %>
     </form>
   <% } %>
 </section>
@@ -119,11 +124,11 @@
     <div class="ring-chart-wrap">
       <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
-        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="92" data-ring-circ="251.2"></circle>
+        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="96" data-ring-circ="251.2"></circle>
       </svg>
       <div>
-        <div class="kpi-value" data-count-to="92" data-count-suffix="%">92%</div>
-        <p class="muted">Notifications &amp; Cron Reminders Active</p>
+        <div class="kpi-value" data-count-to="96" data-count-suffix="%">96%</div>
+        <p class="muted">CSV, Excel &amp; PDF Exports Live</p>
       </div>
     </div>
   </article>

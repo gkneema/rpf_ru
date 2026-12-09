@@ -21,6 +21,7 @@ const reportsRoutes = require('../modules/reports/reports.routes');
 const evidenceRoutes = require('../modules/evidence/evidence.routes');
 const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
 const notificationsRoutes = require('../modules/notifications/notifications.routes');
+const exportsRoutes = require('../modules/exports/exports.routes');
 
 const router = express.Router();
 
@@ -64,5 +65,6 @@ router.use('/reports', reportsRoutes);
 router.use('/evidence', evidenceRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/notifications', notificationsRoutes);
+router.use('/exports', exportsRoutes);
 
 module.exports = router;

@@ -314,18 +314,31 @@ function parseSpreadsheetUpload(file) {
   throw new AppError(422, 'UNSUPPORTED_FILE_TYPE', 'Only .csv and .xlsx files are supported.');
 }
 
-function escapeCsvCell(value) {
+/**
+ * Neutralizes spreadsheet formula injection (CWE-1236) in exported cells.
+ * Leaves plain negative numbers intact while prefixing leading =, +, @, tab, CR, or formula-like -.
+ */
+function sanitizeExportCell(value) {
   const str = String(value ?? '');
+  if (!str) return '';
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && !/^-\d+(\.\d+)?$/.test(str))) {
+    return `'${str}`;
+  }
+  return str;
+}
+
+function escapeCsvCell(value, { sanitize = false } = {}) {
+  const str = sanitize ? sanitizeExportCell(value) : String(value ?? '');
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
 }
 
-function buildCsvBuffer(headers, rows) {
-  const lines = [headers.map(escapeCsvCell).join(',')];
+function buildCsvBuffer(headers, rows, { sanitize = false } = {}) {
+  const lines = [headers.map((h) => escapeCsvCell(h, { sanitize })).join(',')];
   for (const row of rows) {
-    lines.push(headers.map((h) => escapeCsvCell(row[h] ?? '')).join(','));
+    lines.push(headers.map((h) => escapeCsvCell(row[h] ?? '', { sanitize })).join(','));
   }
   return Buffer.from(`${lines.join('\r\n')}\r\n`, 'utf8');
 }
@@ -414,8 +427,21 @@ function buildZipBuffer(fileEntries) {
   return Buffer.concat([...localParts, centralDir, eocd]);
 }
 
-function buildXlsxBuffer(headers, rows, sheetName = 'Import') {
-  const allRows = [headers, ...rows.map((r) => headers.map((h) => String(r[h] ?? '')))];
+function sanitizeSheetName(name, fallback = 'Sheet1') {
+  const cleaned = String(name || fallback)
+    .replace(/[\\/*?:[\]]/g, ' ')
+    .trim()
+    .slice(0, 31);
+  return cleaned || fallback;
+}
+
+function buildWorksheetXml(headers, rows, { sanitize = false } = {}) {
+  const allRows = [
+    headers,
+    ...rows.map((r) =>
+      headers.map((h) => (sanitize ? sanitizeExportCell(r[h] ?? '') : String(r[h] ?? '')))
+    )
+  ];
   const xmlRows = allRows
     .map((cells, rIdx) => {
       const rowNum = rIdx + 1;
@@ -429,22 +455,49 @@ function buildXlsxBuffer(headers, rows, sheetName = 'Import') {
     })
     .join('');
 
-  const sheetXml =
+  return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    `<sheetData>${xmlRows}</sheetData></worksheet>`;
+    `<sheetData>${xmlRows}</sheetData></worksheet>`
+  );
+}
+
+function buildMultiSheetXlsxBuffer(sheets, { sanitize = true } = {}) {
+  const safeSheets = Array.isArray(sheets) && sheets.length > 0 ? sheets : [{ name: 'Data', headers: ['empty'], rows: [] }];
+  const sheetXmlTags = [];
+  const relTags = [];
+  const overrideTags = [
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+  ];
+  const zipEntries = [];
+
+  safeSheets.forEach((sheet, idx) => {
+    const sheetId = idx + 1;
+    const relId = `rId${sheetId}`;
+    const sheetName = sanitizeSheetName(sheet.name, `Sheet${sheetId}`);
+    sheetXmlTags.push(`<sheet name="${escapeXml(sheetName)}" sheetId="${sheetId}" r:id="${relId}"/>`);
+    relTags.push(
+      `<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sheetId}.xml"/>`
+    );
+    overrideTags.push(
+      `<Override PartName="/xl/worksheets/sheet${sheetId}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    );
+    zipEntries.push({
+      name: `xl/worksheets/sheet${sheetId}.xml`,
+      data: buildWorksheetXml(sheet.headers || [], sheet.rows || [], { sanitize })
+    });
+  });
 
   const workbookXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    `<sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+    `<sheets>${sheetXmlTags.join('')}</sheets></workbook>`;
 
   const workbookRelsXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-    '</Relationships>';
+    `${relTags.join('')}</Relationships>`;
 
   const rootRelsXml =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -457,17 +510,19 @@ function buildXlsxBuffer(headers, rows, sheetName = 'Import') {
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
     '<Default Extension="xml" ContentType="application/xml"/>' +
-    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-    '</Types>';
+    `${overrideTags.join('')}</Types>`;
 
   return buildZipBuffer([
     { name: '[Content_Types].xml', data: contentTypesXml },
     { name: '_rels/.rels', data: rootRelsXml },
     { name: 'xl/workbook.xml', data: workbookXml },
     { name: 'xl/_rels/workbook.xml.rels', data: workbookRelsXml },
-    { name: 'xl/worksheets/sheet1.xml', data: sheetXml }
+    ...zipEntries
   ]);
+}
+
+function buildXlsxBuffer(headers, rows, sheetName = 'Import', { sanitize = false } = {}) {
+  return buildMultiSheetXlsxBuffer([{ name: sheetName, headers, rows }], { sanitize });
 }
 
 module.exports = {
@@ -475,6 +530,8 @@ module.exports = {
   parseCsvBuffer,
   parseXlsxBuffer,
   parseSpreadsheetUpload,
+  sanitizeExportCell,
   buildCsvBuffer,
-  buildXlsxBuffer
+  buildXlsxBuffer,
+  buildMultiSheetXlsxBuffer
 };

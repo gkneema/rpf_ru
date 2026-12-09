@@ -88,6 +88,11 @@
     </select>
     <button type="submit" class="btn btn-secondary">Filter</button>
     <a href="/visits" class="btn btn-secondary">Reset</a>
+    <% if (userPermissions.has('exports:run')) { %>
+      <a href="/api/v1/exports/registers/visits?format=csv&amp;county_id=<%= encodeURIComponent(filters.county_id || '') %>" class="btn btn-secondary">CSV</a>
+      <a href="/api/v1/exports/registers/visits?format=xlsx&amp;county_id=<%= encodeURIComponent(filters.county_id || '') %>" class="btn btn-secondary">Excel</a>
+      <a href="/api/v1/exports/registers/visits?format=pdf&amp;county_id=<%= encodeURIComponent(filters.county_id || '') %>" class="btn btn-secondary">PDF</a>
+    <% } %>
   </form>
 
   <p class="muted">Showing <strong><%= visits.length %></strong> of <strong><%= meta.total %></strong> school visit(s).</p>

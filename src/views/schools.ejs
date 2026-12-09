@@ -82,6 +82,11 @@
     </select>
     <button type="submit" class="btn btn-secondary">Filter</button>
     <a href="/schools" class="btn btn-secondary">Reset</a>
+    <% if (userPermissions.has('exports:run')) { %>
+      <a href="/api/v1/exports/registers/schools?format=csv&amp;county_id=<%= encodeURIComponent(filters.county_id || '') %>&amp;school_category_id=<%= encodeURIComponent(filters.school_category_id || '') %>&amp;search=<%= encodeURIComponent(filters.search || '') %>" class="btn btn-secondary">CSV</a>
+      <a href="/api/v1/exports/registers/schools?format=xlsx&amp;county_id=<%= encodeURIComponent(filters.county_id || '') %>&amp;school_category_id=<%= encodeURIComponent(filters.school_category_id || '') %>&amp;search=<%= encodeURIComponent(filters.search || '') %>" class="btn btn-secondary">Excel</a>
+      <a href="/api/v1/exports/registers/schools?format=pdf&amp;county_id=<%= encodeURIComponent(filters.county_id || '') %>&amp;school_category_id=<%= encodeURIComponent(filters.school_category_id || '') %>&amp;search=<%= encodeURIComponent(filters.search || '') %>" class="btn btn-secondary">PDF</a>
+    <% } %>
   </form>
 
   <p class="muted">Showing <strong><%= schools.length %></strong> of <strong><%= meta.total %></strong> school(s).</p>

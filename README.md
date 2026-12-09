@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 16** — In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI (PASS (Cleared for Phase 17))
-- **Completed Phases:** 17 audited phase(s) (`Phase 0` through `Phase 16`)
-- **Next Cleared Phase:** Phase 17 — Excel/CSV & PDF Exports for Dashboards and Registers (`FR-073`–`FR-074`)
+- **Latest Completed Phase:** **Phase 17** — Excel/CSV & PDF Exports for Dashboards and Registers (PASS (Cleared for Phase 18))
+- **Completed Phases:** 18 audited phase(s) (`Phase 0` through `Phase 17`)
+- **Next Cleared Phase:** Phase 18 — End-to-End Acceptance Verification (`AC-01`–`AC-18`), Performance Check, cPanel Deployment Runbook & Final Handover
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -234,6 +234,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `dashboard` | `dashboard.routes.js`, `dashboard.service.js` |
 | `eligibility` | `eligibility.routes.js`, `eligibility.service.js` |
 | `evidence` | `evidence.routes.js`, `evidence.service.js` |
+| `exports` | `exports.routes.js`, `exports.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
 | `logistics` | `logistics.routes.js`, `logistics.service.js` |
 | `notifications` | `notifications.routes.js`, `notifications.service.js` |
@@ -269,6 +270,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/evidence` |
 | `MOUNT` | `/api/v1/dashboard` |
 | `MOUNT` | `/api/v1/notifications` |
+| `MOUNT` | `/api/v1/exports` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -300,6 +302,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase14.evidence.test.js`](tests/phase14.evidence.test.js)
 - [`phase15.dashboard.test.js`](tests/phase15.dashboard.test.js)
 - [`phase16.notifications.test.js`](tests/phase16.notifications.test.js)
+- [`phase17.exports.test.js`](tests/phase17.exports.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -338,6 +341,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 14 | Private Supporting Evidence Uploads & Authorized Downloads | FR-066–FR-067, AC-17, Sec. 9, Sec. 18 #9 | 2026-12-09 | PASS (Cleared for Phase 15) | [phase-14-audit.md](docs/audits/phase-14-audit.md) |
 | Phase 15 | Official Approved vs. Provisional Dashboards & Chart.js Analytics | Sec. 8, FR-064, FR-072, AC-17, Phase 0 #4, #14, #15 | 2026-12-09 | PASS (Cleared for Phase 16) | [phase-15-audit.md](docs/audits/phase-15-audit.md) |
 | Phase 16 | In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI | FR-068, FR-069, FR-070, FR-071, Phase 0 Design Note #3 | 2026-12-09 | PASS (Cleared for Phase 17) | [phase-16-audit.md](docs/audits/phase-16-audit.md) |
+| Phase 17 | Excel/CSV & PDF Exports for Dashboards and Registers | FR-073, FR-074, Sec. 2 RBAC Matrix, Sec. 4 EAT Timestamp Formatting | 2026-12-09 | PASS (Cleared for Phase 18) | [phase-17-audit.md](docs/audits/phase-17-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---
