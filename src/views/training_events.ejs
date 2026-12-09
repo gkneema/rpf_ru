@@ -150,7 +150,10 @@
               </span>
             </td>
             <td data-label="Action">
-              <a href="/training-events/<%= ev.id %>" class="btn btn-primary">Manage</a>
+              <div class="action-row">
+                <a href="/training-events/<%= ev.id %>" class="btn btn-primary">Manage</a>
+                <a href="/training-events/<%= ev.id %>/logistics" class="btn btn-secondary">Logistics</a>
+              </div>
             </td>
           </tr>
         <% } %>

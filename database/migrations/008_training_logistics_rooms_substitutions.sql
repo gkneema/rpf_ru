@@ -1,0 +1,83 @@
+CREATE TABLE IF NOT EXISTS training_participants (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  invitation_id BIGINT UNSIGNED NULL,
+  teacher_id BIGINT UNSIGNED NOT NULL,
+  school_id_snapshot BIGINT UNSIGNED NOT NULL,
+  school_category_id_snapshot BIGINT UNSIGNED NOT NULL,
+  participation_type ENUM('invitee', 'substitute', 'exception') NOT NULL DEFAULT 'invitee',
+  checked_in_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  checked_in_by BIGINT UNSIGNED NULL,
+  notes VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_tp_event_teacher (event_id, teacher_id),
+  KEY idx_tp_event_type (event_id, participation_type),
+  KEY idx_tp_invitation (invitation_id),
+  CONSTRAINT fk_tp_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_tp_invitation FOREIGN KEY (invitation_id) REFERENCES training_invitations (id) ON DELETE SET NULL,
+  CONSTRAINT fk_tp_teacher FOREIGN KEY (teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_tp_school_snap FOREIGN KEY (school_id_snapshot) REFERENCES schools (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_tp_category_snap FOREIGN KEY (school_category_id_snapshot) REFERENCES school_categories (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_tp_checked_in_by FOREIGN KEY (checked_in_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS teacher_substitutions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  invitation_id BIGINT UNSIGNED NOT NULL,
+  original_teacher_id BIGINT UNSIGNED NOT NULL,
+  substitute_teacher_id BIGINT UNSIGNED NOT NULL,
+  participant_id BIGINT UNSIGNED NOT NULL,
+  reason VARCHAR(300) NOT NULL,
+  verified_by BIGINT UNSIGNED NULL,
+  verified_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_ts_invitation (invitation_id),
+  KEY idx_ts_event (event_id),
+  CONSTRAINT fk_ts_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ts_invitation FOREIGN KEY (invitation_id) REFERENCES training_invitations (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ts_original_teacher FOREIGN KEY (original_teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ts_substitute_teacher FOREIGN KEY (substitute_teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ts_participant FOREIGN KEY (participant_id) REFERENCES training_participants (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ts_verified_by FOREIGN KEY (verified_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS training_rooms (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  room_name VARCHAR(120) NOT NULL,
+  capacity INT UNSIGNED NOT NULL,
+  school_category_id BIGINT UNSIGNED NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_tr_event_room (event_id, room_name),
+  KEY idx_tr_event_active (event_id, is_active),
+  CONSTRAINT fk_tr_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_tr_category FOREIGN KEY (school_category_id) REFERENCES school_categories (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS room_allocations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  room_id BIGINT UNSIGNED NOT NULL,
+  participant_id BIGINT UNSIGNED NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  active_participant_key BIGINT UNSIGNED GENERATED ALWAYS AS (IF(is_active = 1, participant_id, NULL)) STORED,
+  allocated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  allocated_by BIGINT UNSIGNED NULL,
+  released_at DATETIME NULL,
+  release_reason VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_ra_active_participant (event_id, active_participant_key),
+  KEY idx_ra_room_active (room_id, is_active),
+  KEY idx_ra_participant (participant_id),
+  CONSTRAINT fk_ra_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ra_room FOREIGN KEY (room_id) REFERENCES training_rooms (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_ra_participant FOREIGN KEY (participant_id) REFERENCES training_participants (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ra_allocated_by FOREIGN KEY (allocated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

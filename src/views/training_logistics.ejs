@@ -1,0 +1,254 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">
+    <a href="/training-events/<%= summary.event.id %>">&larr; Back to Event</a> · LOGISTICS &amp; CHECK-IN (FR-021–FR-038)
+  </p>
+  <h1><%= summary.event.title %> — Logistics Desk</h1>
+  <p class="muted">
+    Venue: <strong><%= summary.event.venue %></strong> ·
+    Dates: <strong><%= summary.event.start_date %> to <%= summary.event.end_date %></strong> ·
+    Status: <strong><%= summary.event.status %></strong>
+  </p>
+
+  <div id="logistics-feedback" class="alert hidden" role="status"></div>
+</section>
+
+<section class="card reveal">
+  <p class="eyebrow">Room Capacities &amp; Live Occupancy (FR-031–FR-033)</p>
+  <h2>Event Rooms (<%= summary.rooms.length %>)</h2>
+
+  <% if (canManageLogistics) { %>
+    <form id="create-room-form" class="grid-form" data-event-id="<%= summary.event.id %>" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="room_name">Room Name</label>
+        <input id="room_name" name="room_name" placeholder="e.g. Lab A" required maxlength="120">
+      </div>
+      <div>
+        <label for="room_capacity">Capacity</label>
+        <input id="room_capacity" name="capacity" type="number" min="1" value="30" required>
+      </div>
+      <div>
+        <label for="room_category_id">School Category (optional)</label>
+        <select id="room_category_id" name="school_category_id">
+          <option value="">Any Category</option>
+          <% for (const cat of categories) { %>
+            <option value="<%= cat.id %>"><%= cat.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Add Room</button>
+      </div>
+    </form>
+  <% } %>
+
+  <div class="kpi-grid">
+    <% if (summary.rooms.length === 0) { %>
+      <p class="muted">No rooms configured yet for this event.</p>
+    <% } %>
+    <% for (const room of summary.rooms) { %>
+      <% const pct = room.capacity > 0 ? Math.min(100, Math.round((room.occupied_count / room.capacity) * 100)) : 0; %>
+      <article class="kpi-card">
+        <div class="kpi-label"><%= room.room_name %> <%= room.is_active ? '' : '(Inactive)' %></div>
+        <div class="kpi-value"><%= room.occupied_count %> / <%= room.capacity %></div>
+        <div class="progress-track">
+          <div class="progress-fill" data-progress-pct="<%= pct %>"></div>
+        </div>
+        <p class="muted"><%= room.school_category_name || 'All Categories' %> · <%= pct %>% occupied</p>
+      </article>
+    <% } %>
+  </div>
+</section>
+
+<% if (canManageLogistics && summary.event.status !== 'closed' && summary.event.status !== 'cancelled') { %>
+  <section class="card reveal">
+    <p class="eyebrow">Participant Verification (FR-021, FR-034)</p>
+    <h2>Check In Invited Teacher</h2>
+    <% if (summary.pending_invitations.length === 0) { %>
+      <p class="muted">All active invitations have been checked in or substituted.</p>
+    <% } else { %>
+      <form id="checkin-form" class="grid-form" data-event-id="<%= summary.event.id %>" data-csrf="<%= csrfToken %>">
+        <div>
+          <label for="checkin_invitation_id">Invited Teacher</label>
+          <select id="checkin_invitation_id" name="invitation_id" required>
+            <% for (const inv of summary.pending_invitations) { %>
+              <option value="<%= inv.id %>">
+                <%= inv.teacher_name %> — <%= inv.school_name_snapshot %><%= inv.tsc_number ? ' (' + inv.tsc_number + ')' : '' %>
+              </option>
+            <% } %>
+          </select>
+        </div>
+        <div>
+          <label for="checkin_room_id">Assign Room (optional)</label>
+          <select id="checkin_room_id" name="room_id">
+            <option value="">Assign Later</option>
+            <% for (const r of summary.rooms.filter((rm) => rm.is_active)) { %>
+              <option value="<%= r.id %>"><%= r.room_name %> (<%= r.occupied_count %>/<%= r.capacity %>)</option>
+            <% } %>
+          </select>
+        </div>
+        <div>
+          <label for="checkin_notes">Notes (optional)</label>
+          <input id="checkin_notes" name="notes" placeholder="Verification note" maxlength="255">
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Check In</button>
+        </div>
+      </form>
+    <% } %>
+  </section>
+
+  <section class="card reveal">
+    <p class="eyebrow">Verified Teacher Substitution (FR-022–FR-025)</p>
+    <h2>Record Substitution</h2>
+    <% if (summary.pending_invitations.length === 0 || summary.available_substitutes.length === 0) { %>
+      <p class="muted">Substitutions require a pending invitation and an unchecked-in active teacher in the event county.</p>
+    <% } else { %>
+      <form id="substitution-form" class="grid-form" data-event-id="<%= summary.event.id %>" data-csrf="<%= csrfToken %>">
+        <div>
+          <label for="sub_invitation_id">Absent Original Invitee</label>
+          <select id="sub_invitation_id" name="invitation_id" required>
+            <% for (const inv of summary.pending_invitations) { %>
+              <option value="<%= inv.id %>"><%= inv.teacher_name %> — <%= inv.school_name_snapshot %></option>
+            <% } %>
+          </select>
+        </div>
+        <div>
+          <label for="sub_teacher_id">Substitute Teacher</label>
+          <select id="sub_teacher_id" name="substitute_teacher_id" required>
+            <% for (const t of summary.available_substitutes) { %>
+              <option value="<%= t.id %>"><%= t.full_name %> — <%= t.school_name %><%= t.tsc_number ? ' (' + t.tsc_number + ')' : '' %></option>
+            <% } %>
+          </select>
+        </div>
+        <div>
+          <label for="sub_room_id">Assign Room (optional)</label>
+          <select id="sub_room_id" name="room_id">
+            <option value="">Assign Later</option>
+            <% for (const r of summary.rooms.filter((rm) => rm.is_active)) { %>
+              <option value="<%= r.id %>"><%= r.room_name %> (<%= r.occupied_count %>/<%= r.capacity %>)</option>
+            <% } %>
+          </select>
+        </div>
+        <div>
+          <label for="sub_reason">Substitution Reason</label>
+          <input id="sub_reason" name="reason" placeholder="e.g. Official medical leave" required maxlength="300">
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Record Substitution</button>
+        </div>
+      </form>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="card reveal">
+  <p class="eyebrow">Active Roster &amp; Room Transfers (FR-036–FR-038)</p>
+  <h2>Checked-In Participants (<%= summary.participants.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Participant</th>
+          <th>Type</th>
+          <th>School &amp; Category (Snapshot)</th>
+          <th>Current Room</th>
+          <th>Checked In (EAT)</th>
+          <% if (canManageLogistics) { %>
+            <th>Transfer Room</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (summary.participants.length === 0) { %>
+          <tr>
+            <td colspan="<%= canManageLogistics ? 6 : 5 %>" class="muted">No participants checked in yet.</td>
+          </tr>
+        <% } %>
+        <% for (const p of summary.participants) { %>
+          <tr>
+            <td data-label="Participant">
+              <strong><%= p.teacher_name %></strong>
+              <div class="muted"><%= p.tsc_number || 'No TSC' %></div>
+            </td>
+            <td data-label="Type">
+              <span class="badge <%= p.participation_type === 'substitute' ? 'badge-info' : 'badge-success' %>">
+                <%= p.participation_type %>
+              </span>
+            </td>
+            <td data-label="School &amp; Category">
+              <strong><%= p.school_name_snapshot %></strong>
+              <div class="muted"><%= p.school_category_name_snapshot %></div>
+            </td>
+            <td data-label="Current Room">
+              <% if (p.room_name) { %>
+                <span class="badge badge-info"><%= p.room_name %></span>
+              <% } else { %>
+                <span class="badge badge-muted">Unassigned</span>
+              <% } %>
+            </td>
+            <td data-label="Checked In (EAT)"><%= formatNairobi(p.checked_in_at) %></td>
+            <% if (canManageLogistics) { %>
+              <td data-label="Transfer Room">
+                <div class="action-row">
+                  <select class="compact-input js-transfer-room" data-participant-id="<%= p.id %>" aria-label="Target room for <%= p.teacher_name %>">
+                    <% for (const r of summary.rooms.filter((rm) => rm.is_active)) { %>
+                      <option value="<%= r.id %>" <%= Number(r.id) === Number(p.room_id) ? 'selected' : '' %>>
+                        <%= r.room_name %> (<%= r.occupied_count %>/<%= r.capacity %>)
+                      </option>
+                    <% } %>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary js-transfer-btn"
+                    data-event-id="<%= summary.event.id %>"
+                    data-participant-id="<%= p.id %>"
+                    data-csrf="<%= csrfToken %>">
+                    Transfer
+                  </button>
+                </div>
+              </td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card reveal">
+  <p class="eyebrow">Substitution Audit Trail</p>
+  <h2>Recorded Substitutions (<%= summary.substitutions.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Original Invitee</th>
+          <th>Substitute Teacher</th>
+          <th>Reason</th>
+          <th>Verified By</th>
+          <th>Verified At (EAT)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (summary.substitutions.length === 0) { %>
+          <tr>
+            <td colspan="5" class="muted">No substitutions recorded for this event.</td>
+          </tr>
+        <% } %>
+        <% for (const s of summary.substitutions) { %>
+          <tr>
+            <td data-label="Original Invitee"><%= s.original_teacher_name %></td>
+            <td data-label="Substitute Teacher"><strong><%= s.substitute_teacher_name %></strong></td>
+            <td data-label="Reason"><%= s.reason %></td>
+            <td data-label="Verified By"><%= s.verified_by_name || '—' %></td>
+            <td data-label="Verified At (EAT)"><%= formatNairobi(s.verified_at) %></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/training-logistics.js" defer></script>
+<%- include('partials/footer') %>

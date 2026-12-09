@@ -4,6 +4,7 @@ const { parsePositiveInt } = require('../middleware/validate');
 const { formatNairobi } = require('../utils/dates');
 const { asyncHandler } = require('../utils/apiResponse');
 const trainingService = require('../modules/training/training.service');
+const logisticsService = require('../modules/logistics/logistics.service');
 const countiesService = require('../modules/counties/counties.service');
 const settingsService = require('../modules/settings/settings.service');
 
@@ -64,6 +65,30 @@ router.get(
       event,
       eligibleTeachers,
       canWrite,
+      canManageLogistics: req.user.permissions.has('logistics:manage'),
+      formatNairobi
+    });
+  })
+);
+
+router.get(
+  '/training-events/:id/logistics',
+  requireAuth,
+  requirePermission(['logistics:manage', 'training:view', 'training:write']),
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.id, 'eventId');
+    const canManageLogistics = req.user.permissions.has('logistics:manage');
+
+    const [summary, categories] = await Promise.all([
+      logisticsService.getEventLogisticsSummary(eventId, { user: req.user }),
+      settingsService.listSchoolCategories({ includeInactive: false })
+    ]);
+
+    return res.render('training_logistics', {
+      title: `Logistics · ${summary.event.title} · RU RPF`,
+      summary,
+      categories,
+      canManageLogistics,
       formatNairobi
     });
   })

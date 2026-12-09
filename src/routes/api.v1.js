@@ -12,6 +12,7 @@ const schoolsRoutes = require('../modules/schools/schools.routes');
 const teachersRoutes = require('../modules/teachers/teachers.routes');
 const importsRoutes = require('../modules/imports/imports.routes');
 const trainingRoutes = require('../modules/training/training.routes');
+const logisticsRoutes = require('../modules/logistics/logistics.routes');
 
 const router = express.Router();
 
@@ -46,5 +47,6 @@ router.use('/schools', schoolsRoutes);
 router.use('/teachers', teachersRoutes);
 router.use('/imports', importsRoutes);
 router.use('/training-events', trainingRoutes);
+router.use('/logistics', logisticsRoutes);
 
 module.exports = router;

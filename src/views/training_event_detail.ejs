@@ -19,6 +19,7 @@
     <% if (event.parent_event_title) { %>
       <span class="badge badge-info">Parent Initial Event: <%= event.parent_event_title %></span>
     <% } %>
+    <a href="/training-events/<%= event.id %>/logistics" class="btn btn-primary">Open Logistics &amp; Check-In Desk</a>
   </div>
 
   <div id="event-detail-feedback" class="alert hidden" role="status"></div>

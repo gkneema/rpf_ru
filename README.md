@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 7** — Training Events, Days & Invitations (PASS (Cleared for Phase 8))
-- **Completed Phases:** 8 audited phase(s) (`Phase 0` through `Phase 7`)
-- **Next Cleared Phase:** Phase 8 — Event Rooms, Capacities, Check-In, Substitutions & Room Transfers (`FR-021`–`FR-038`)
+- **Latest Completed Phase:** **Phase 8** — Event Rooms, Capacities, Check-In, Substitutions & Room Transfers (PASS (Cleared for Phase 9))
+- **Completed Phases:** 9 audited phase(s) (`Phase 0` through `Phase 8`)
+- **Next Cleared Phase:** Phase 9 — Daily Attendance Tracking & Audited Attendance Corrections (`FR-026`–`FR-030`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -134,6 +134,7 @@ Change this password immediately after first login.
 - [`005_teachers_register.sql`](database/migrations/005_teachers_register.sql)
 - [`006_bulk_imports.sql`](database/migrations/006_bulk_imports.sql)
 - [`007_training_events_invitations.sql`](database/migrations/007_training_events_invitations.sql)
+- [`008_training_logistics_rooms_substitutions.sql`](database/migrations/008_training_logistics_rooms_substitutions.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)
@@ -222,6 +223,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
 | `counties` | `counties.routes.js`, `counties.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
+| `logistics` | `logistics.routes.js`, `logistics.service.js` |
 | `schools` | `schools.routes.js`, `schools.service.js` |
 | `settings` | `settings.routes.js`, `settings.service.js` |
 | `targets` | `targets.routes.js`, `targets.service.js` |
@@ -243,6 +245,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/teachers` |
 | `MOUNT` | `/api/v1/imports` |
 | `MOUNT` | `/api/v1/training-events` |
+| `MOUNT` | `/api/v1/logistics` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -273,6 +276,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase5.teachers.test.js`](tests/phase5.teachers.test.js)
 - [`phase6.imports.test.js`](tests/phase6.imports.test.js)
 - [`phase7.training_events.test.js`](tests/phase7.training_events.test.js)
+- [`phase8.logistics.test.js`](tests/phase8.logistics.test.js)
 - [`readme.sync.test.js`](tests/readme.sync.test.js)
 <!-- AUTO:SCRIPTS:END -->
 
@@ -293,6 +297,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 5 | Central Teacher Register, TSC Normalization & Duplicate Screening | FR-010–FR-014, FR-005, AC-17, Sec. 9, Sec. 18 #8 | 2026-12-09 | PASS (Cleared for Phase 6) | [phase-5-audit.md](docs/audits/phase-5-audit.md) |
 | Phase 6 | Bulk CSV/Excel Imports for Schools & Teachers | FR-075–FR-076, AC-17, Sec. 9, Sec. 18 #9 | 2026-12-09 | PASS (Cleared for Phase 7) | [phase-6-audit.md](docs/audits/phase-6-audit.md) |
 | Phase 7 | Training Events, Days & Invitations | FR-015–FR-020, AC-17, Sec. 9, Sec. 18 #3, Phase 0 #15 | 2026-12-09 | PASS (Cleared for Phase 8) | [phase-7-audit.md](docs/audits/phase-7-audit.md) |
+| Phase 8 | Event Rooms, Capacities, Check-In, Substitutions & Room Transfers | FR-021–FR-025, FR-031–FR-038, AC-17, Sec. 9, Phase 0 Audit Note #2 | 2026-12-09 | PASS (Cleared for Phase 9) | [phase-8-audit.md](docs/audits/phase-8-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---
