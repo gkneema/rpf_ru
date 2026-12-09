@@ -312,6 +312,10 @@ body {
   margin: 2.5rem auto;
 }
 
+.auth-card h1 {
+  text-align: center;
+}
+
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.06em;
