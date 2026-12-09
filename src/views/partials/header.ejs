@@ -40,6 +40,9 @@
             <% if (userPermissions.has('training:view') || userPermissions.has('training:write')) { %>
               <a href="/training-events">Training</a>
             <% } %>
+            <% if (userPermissions.has('visits:view') || userPermissions.has('visits:write') || userPermissions.has('visits:exception')) { %>
+              <a href="/visits">Visits</a>
+            <% } %>
             <% if (userPermissions.has('counties:view') || userPermissions.has('counties:manage')) { %>
               <a href="/admin/counties">Counties</a>
             <% } %>

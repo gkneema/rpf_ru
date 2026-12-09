@@ -1,0 +1,152 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Field Monitoring &amp; Mentorship (FR-043–FR-049)</p>
+  <h1>School Support Visits</h1>
+  <p class="muted">
+    Track county school visits and post-visit follow-up actions. Schools allow up to <strong><%= maxWithoutException %></strong> standard active visit(s); additional visits require authorized <strong>Supervisor / SA Exception</strong> approval.
+  </p>
+
+  <div id="visits-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canWrite || canException) { %>
+    <form id="create-visit-form" class="grid-form" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="visit_school_id">School</label>
+        <select id="visit_school_id" name="school_id" required>
+          <% if (schools.length === 0) { %>
+            <option value="">Register a school first</option>
+          <% } %>
+          <% for (const s of schools) { %>
+            <option value="<%= s.id %>">
+              <%= s.county_code %> — <%= s.name %> (<%= s.active_visit_count %>/<%= maxWithoutException %> visits)
+            </option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="visit_date">Visit Date</label>
+        <input id="visit_date" name="visit_date" type="date" value="<%= todayIso %>" required>
+      </div>
+      <div>
+        <label for="visit_purpose">Purpose</label>
+        <input id="visit_purpose" name="purpose" placeholder="e.g. Classroom observation & lab check" required maxlength="255">
+      </div>
+      <div>
+        <label for="visit_impl_status">Implementation Status</label>
+        <select id="visit_impl_status" name="implementation_status">
+          <option value="not_started">Not Started</option>
+          <option value="in_progress" selected>In Progress</option>
+          <option value="on_track">On Track</option>
+          <option value="needs_support">Needs Support</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+      <div>
+        <label for="visit_observations">Observations (optional)</label>
+        <input id="visit_observations" name="observations" placeholder="Key classroom findings">
+      </div>
+      <div>
+        <label for="visit_recommendations">Recommendations (optional)</label>
+        <input id="visit_recommendations" name="recommendations" placeholder="Recommended next steps">
+      </div>
+      <% if (canException) { %>
+        <div>
+          <label for="visit_is_exception">3rd+ Visit Exception</label>
+          <select id="visit_is_exception" name="is_exception">
+            <option value="false">Standard Visit</option>
+            <option value="true">Authorize Cap Exception</option>
+          </select>
+        </div>
+        <div>
+          <label for="visit_exception_reason">Exception Reason (if exceeding cap)</label>
+          <input id="visit_exception_reason" name="exception_reason" placeholder="Required for 3rd+ visit" maxlength="300">
+        </div>
+      <% } %>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" <%= schools.length === 0 ? 'disabled' : '' %>>Record School Visit</button>
+      </div>
+    </form>
+  <% } %>
+
+  <form method="GET" action="/visits" class="inline-filter">
+    <input type="text" name="search" value="<%= filters.search %>" placeholder="Search school, purpose, trainer...">
+    <select name="county_id" class="compact-input" aria-label="Filter by county">
+      <option value="">All Accessible Counties</option>
+      <% for (const c of counties) { %>
+        <option value="<%= c.id %>" <%= String(filters.county_id) === String(c.id) ? 'selected' : '' %>>
+          <%= c.code %> — <%= c.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="implementation_status" class="compact-input" aria-label="Filter by implementation status">
+      <option value="">All Implementation Statuses</option>
+      <option value="not_started" <%= filters.implementation_status === 'not_started' ? 'selected' : '' %>>Not Started</option>
+      <option value="in_progress" <%= filters.implementation_status === 'in_progress' ? 'selected' : '' %>>In Progress</option>
+      <option value="on_track" <%= filters.implementation_status === 'on_track' ? 'selected' : '' %>>On Track</option>
+      <option value="needs_support" <%= filters.implementation_status === 'needs_support' ? 'selected' : '' %>>Needs Support</option>
+      <option value="completed" <%= filters.implementation_status === 'completed' ? 'selected' : '' %>>Completed</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/visits" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <p class="muted">Showing <strong><%= visits.length %></strong> of <strong><%= meta.total %></strong> school visit(s).</p>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>School &amp; County</th>
+          <th>Visit # &amp; Date</th>
+          <th>Purpose &amp; Trainer</th>
+          <th>Implementation</th>
+          <th>Follow-Ups</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (visits.length === 0) { %>
+          <tr>
+            <td colspan="6" class="muted">No school visits recorded yet.</td>
+          </tr>
+        <% } %>
+        <% for (const v of visits) { %>
+          <tr>
+            <td data-label="School &amp; County">
+              <strong><%= v.school_name %></strong>
+              <div class="muted"><%= v.county_code %> — <%= v.county_name %> · <%= v.school_category_name %></div>
+            </td>
+            <td data-label="Visit # &amp; Date">
+              <strong>Visit #<%= v.visit_sequence %></strong>
+              <% if (v.is_exception) { %>
+                <span class="badge badge-info">Exception</span>
+              <% } %>
+              <div class="muted"><%= v.visit_date %></div>
+            </td>
+            <td data-label="Purpose &amp; Trainer">
+              <div><%= v.purpose %></div>
+              <div class="muted">Trainer: <%= v.master_trainer_name %></div>
+            </td>
+            <td data-label="Implementation">
+              <span class="badge <%= v.implementation_status === 'on_track' || v.implementation_status === 'completed' ? 'badge-success' : 'badge-info' %>">
+                <%= v.implementation_status %>
+              </span>
+            </td>
+            <td data-label="Follow-Ups">
+              <strong><%= v.open_follow_ups %></strong> open / <%= v.total_follow_ups %> total
+              <% if (Number(v.overdue_follow_ups) > 0) { %>
+                <div class="muted"><span class="badge badge-muted"><%= v.overdue_follow_ups %> overdue</span></div>
+              <% } %>
+            </td>
+            <td data-label="Action">
+              <a href="/visits/<%= v.id %>" class="btn btn-primary">Manage</a>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/visits.js" defer></script>
+<%- include('partials/footer') %>

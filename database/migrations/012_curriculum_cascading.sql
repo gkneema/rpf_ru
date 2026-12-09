@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS cascading_sessions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  county_id BIGINT UNSIGNED NOT NULL,
+  school_id_snapshot BIGINT UNSIGNED NOT NULL,
+  school_category_id_snapshot BIGINT UNSIGNED NOT NULL,
+  conducting_teacher_id BIGINT UNSIGNED NOT NULL,
+  session_date DATE NOT NULL,
+  topics_covered VARCHAR(500) NOT NULL,
+  reported_participant_count INT UNSIGNED NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  duplicate_flag_reason VARCHAR(300) NULL,
+  status ENUM('active', 'cancelled') NOT NULL DEFAULT 'active',
+  entered_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_cs_county_date (county_id, session_date),
+  KEY idx_cs_teacher_date (conducting_teacher_id, session_date),
+  KEY idx_cs_school (school_id_snapshot),
+  CONSTRAINT fk_cs_county FOREIGN KEY (county_id) REFERENCES counties (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cs_school_snap FOREIGN KEY (school_id_snapshot) REFERENCES schools (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cs_category_snap FOREIGN KEY (school_category_id_snapshot) REFERENCES school_categories (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cs_conducting_teacher FOREIGN KEY (conducting_teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cs_entered_by FOREIGN KEY (entered_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cascading_participants (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_id BIGINT UNSIGNED NOT NULL,
+  recipient_teacher_id BIGINT UNSIGNED NOT NULL,
+  school_id_snapshot BIGINT UNSIGNED NOT NULL,
+  school_category_id_snapshot BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_cp_session_recipient (session_id, recipient_teacher_id),
+  KEY idx_cp_recipient (recipient_teacher_id),
+  CONSTRAINT fk_cp_session FOREIGN KEY (session_id) REFERENCES cascading_sessions (id) ON DELETE CASCADE,
+  CONSTRAINT fk_cp_recipient FOREIGN KEY (recipient_teacher_id) REFERENCES teachers (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cp_school_snap FOREIGN KEY (school_id_snapshot) REFERENCES schools (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cp_category_snap FOREIGN KEY (school_category_id_snapshot) REFERENCES school_categories (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
