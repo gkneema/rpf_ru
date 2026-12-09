@@ -1,0 +1,38 @@
+<%- include('partials/header') %>
+<section class="card">
+  <p class="eyebrow">Accountability</p>
+  <h1>Audit Trail Logs</h1>
+  <form method="GET" action="/admin/audit-logs" class="inline-filter">
+    <input type="text" name="entityType" placeholder="Entity type (e.g. user)" value="<%= filters.entityType || '' %>">
+    <input type="text" name="action" placeholder="Action filter" value="<%= filters.action || '' %>">
+    <button type="submit" class="btn btn-secondary">Filter</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>When (EAT)</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Entity</th>
+          <th>Summary</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% for (const row of logs) { %>
+          <tr>
+            <td><%= formatNairobi(row.created_at) %></td>
+            <td><%= row.actor_name || 'System / Anonymous' %></td>
+            <td><code><%= row.action %></code></td>
+            <td><%= row.entity_type %> <%= row.entity_id ? '#' + row.entity_id : '' %></td>
+            <td><code><%= row.summary_json ? (typeof row.summary_json === 'string' ? row.summary_json : JSON.stringify(row.summary_json)) : '-' %></code></td>
+            <td><%= row.ip_address || '-' %></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('partials/footer') %>

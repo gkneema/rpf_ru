@@ -1,14 +1,19 @@
 const path = require('node:path');
 const express = require('express');
 const helmet = require('helmet');
+const session = require('express-session');
 const config = require('./config/env');
+const { MySQLSessionStore } = require('./config/sessionStore');
+const { ensureCsrfToken, verifyCsrf } = require('./middleware/csrf');
+const { attachAuthContext } = require('./middleware/auth');
+const authPages = require('./modules/auth/auth.pages');
 const apiV1Router = require('./routes/api.v1');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 /**
  * Builds and configures the Express application without binding a network port.
  */
-function createApp() {
+function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
   const app = express();
 
   if (config.trustProxy > 0) {
@@ -34,13 +39,44 @@ function createApp() {
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use('/public', express.static(path.join(__dirname, '..', 'public')));
 
-  app.get('/', (_req, res) => {
-    res.render('home', {
+  const sessionStore = new MySQLSessionStore({ ttlMs: config.session.maxAgeMs });
+  if (enableSessionCleanup) {
+    sessionStore.startCleanup();
+  }
+  app.locals.sessionStore = sessionStore;
+
+  app.use(
+    session({
+      name: config.session.cookieName,
+      secret: config.session.secret,
+      store: sessionStore,
+      resave: false,
+      saveUninitialized: false,
+      rolling: true,
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: config.isProduction,
+        maxAge: config.session.maxAgeMs
+      }
+    })
+  );
+
+  app.use(ensureCsrfToken);
+  app.use(attachAuthContext);
+  app.use(verifyCsrf);
+
+  app.get('/', (req, res) => {
+    if (req.user) {
+      return res.redirect('/dashboard');
+    }
+    return res.render('home', {
       title: 'Grant Implementation & M&E System',
       timezone: config.timezone
     });
   });
 
+  app.use('/', authPages);
   app.use('/api/v1', apiV1Router);
 
   app.use(notFoundHandler);

@@ -18,7 +18,10 @@ function notFoundHandler(req, res) {
 /**
  * Global Express error middleware returning structured JSON for APIs and safe pages for UI.
  */
-function errorHandler(err, req, res, _next) {
+function errorHandler(err, req, res, next) {
+  if (res.headersSent) {
+    return next(err);
+  }
   const isAppError = err instanceof AppError;
   const statusCode = isAppError ? err.statusCode : (err.statusCode || 500);
   const code = isAppError ? err.code : (err.code === 'EBADCSRFTOKEN' ? 'CSRF_INVALID' : 'INTERNAL_ERROR');

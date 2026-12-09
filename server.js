@@ -10,6 +10,9 @@ const server = app.listen(config.port, () => {
 
 async function shutdown(signal) {
   console.log(`Received ${signal}; shutting down gracefully...`);
+  if (app.locals?.sessionStore) {
+    app.locals.sessionStore.stopCleanup();
+  }
   server.close(async () => {
     await closePool();
     process.exit(0);

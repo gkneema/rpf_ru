@@ -1,0 +1,20 @@
+<%- include('partials/header') %>
+<section class="card">
+  <p class="eyebrow">Authenticated Workspace</p>
+  <h1>Welcome, <%= currentUser.fullName %></h1>
+  <p class="muted">
+    Scope: <strong><%= currentUser.isGlobalScope ? 'All Counties (Global)' : 'Assigned County/Event Scope' %></strong>
+    · Display Timezone: <strong><%= timezone %></strong> (<%= nowNairobi %>)
+  </p>
+
+  <div class="pill-list">
+    <% for (const roleName of currentUser.roleNames) { %>
+      <span class="badge badge-info"><%= roleName %></span>
+    <% } %>
+  </div>
+
+  <p class="muted">
+    Core analytical dashboards, county profiles, training registers, visits, and cascading modules will mount here across subsequent phases.
+  </p>
+</section>
+<%- include('partials/footer') %>

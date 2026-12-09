@@ -2,6 +2,9 @@ const express = require('express');
 const { checkDbConnection } = require('../config/db');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const config = require('../config/env');
+const authRoutes = require('../modules/auth/auth.routes');
+const usersRoutes = require('../modules/users/users.routes');
+const auditRoutes = require('../modules/audit/audit.routes');
 
 const router = express.Router();
 
@@ -25,5 +28,9 @@ router.get('/health', async (_req, res) => {
     );
   }
 });
+
+router.use('/auth', authRoutes);
+router.use('/users', usersRoutes);
+router.use('/audit-logs', auditRoutes);
 
 module.exports = router;

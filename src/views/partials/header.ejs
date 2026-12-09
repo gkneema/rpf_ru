@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= title %></title>
+  <link rel="stylesheet" href="/public/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="<%= currentUser ? '/dashboard' : '/' %>">Grant M&amp;E System</a>
+      <% if (currentUser) { %>
+        <nav class="nav-links" aria-label="Main navigation">
+          <a href="/dashboard">Dashboard</a>
+          <% if (userPermissions.has('users:manage')) { %>
+            <a href="/admin/users">Users &amp; Roles</a>
+          <% } %>
+          <% if (userPermissions.has('audit:view')) { %>
+            <a href="/admin/audit-logs">Audit Logs</a>
+          <% } %>
+        </nav>
+        <div class="user-bar">
+          <span class="user-meta">
+            <strong><%= currentUser.fullName %></strong>
+            (<%= currentUser.roleNames.join(', ') || currentUser.scopeType %>)
+          </span>
+          <form method="POST" action="/logout" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-secondary">Sign Out</button>
+          </form>
+        </div>
+      <% } %>
+    </div>
+  </header>
+  <main class="container">
