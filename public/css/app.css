@@ -400,7 +400,8 @@ label {
 }
 
 input,
-select {
+select,
+textarea {
   width: 100%;
   padding: 0.55rem 0.7rem;
   min-height: 40px;
@@ -413,7 +414,8 @@ select {
 }
 
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: none;
   border-color: var(--ru-maroon);
   box-shadow: 0 0 0 3px rgba(161, 14, 131, 0.16);

@@ -18,6 +18,7 @@ const registersPages = require('./routes/registers.pages');
 const trainingPages = require('./routes/training.pages');
 const visitsPages = require('./routes/visits.pages');
 const cascadingPages = require('./routes/cascading.pages');
+const reportsPages = require('./routes/reports.pages');
 const apiV1Router = require('./routes/api.v1');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -112,6 +113,7 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
   app.use('/', trainingPages);
   app.use('/', visitsPages);
   app.use('/', cascadingPages);
+  app.use('/', reportsPages);
   app.use('/api/v1', apiV1Router);
 
   app.use(notFoundHandler);

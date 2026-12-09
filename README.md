@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 12** — Curriculum Cascading Sessions, Recipients & Duplicate Flagging (PASS (Cleared for Phase 13))
-- **Completed Phases:** 13 audited phase(s) (`Phase 0` through `Phase 12`)
-- **Next Cleared Phase:** Phase 13 — Reports Submission, Versioning, Approval Workflow & Locking (`FR-059`–`FR-065`)
+- **Latest Completed Phase:** **Phase 13** — Reports Submission, Versioning, Approval Workflow & Locking (PASS (Cleared for Phase 14))
+- **Completed Phases:** 14 audited phase(s) (`Phase 0` through `Phase 13`)
+- **Next Cleared Phase:** Phase 14 — Private Supporting Evidence Document Uploads & Authorized Downloads (`FR-066`–`FR-067`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -139,6 +139,8 @@ Change this password immediately after first login.
 - [`010_review_eligibility.sql`](database/migrations/010_review_eligibility.sql)
 - [`011_school_visits.sql`](database/migrations/011_school_visits.sql)
 - [`012_curriculum_cascading.sql`](database/migrations/012_curriculum_cascading.sql)
+- [`013_reports_workflow.sql`](database/migrations/013_reports_workflow.sql)
+- [`014_evidence_documents.sql`](database/migrations/014_evidence_documents.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)
@@ -231,6 +233,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `eligibility` | `eligibility.routes.js`, `eligibility.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
 | `logistics` | `logistics.routes.js`, `logistics.service.js` |
+| `reports` | `reports.routes.js`, `reports.service.js` |
 | `schools` | `schools.routes.js`, `schools.service.js` |
 | `settings` | `settings.routes.js`, `settings.service.js` |
 | `targets` | `targets.routes.js`, `targets.service.js` |
@@ -258,6 +261,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/eligibility` |
 | `MOUNT` | `/api/v1/visits` |
 | `MOUNT` | `/api/v1/cascading` |
+| `MOUNT` | `/api/v1/reports` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -284,6 +288,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase10.eligibility.test.js`](tests/phase10.eligibility.test.js)
 - [`phase11.visits.test.js`](tests/phase11.visits.test.js)
 - [`phase12.cascading.test.js`](tests/phase12.cascading.test.js)
+- [`phase13.reports.test.js`](tests/phase13.reports.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -318,6 +323,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 10 | Review Training Eligibility Computation & Exception Overrides | FR-039–FR-042, Sec. 8.3, Sec. 9, Sec. 18 #2, Phase 0 #13 | 2026-12-09 | PASS (Cleared for Phase 11) | [phase-10-audit.md](docs/audits/phase-10-audit.md) |
 | Phase 11 | School Visits, 2-Visit Cap, Exception Authority & Follow-Up Actions | FR-043–FR-049, AC-17, Sec. 9, Phase 0 #16 | 2026-12-09 | PASS (Cleared for Phase 12) | [phase-11-audit.md](docs/audits/phase-11-audit.md) |
 | Phase 12 | Curriculum Cascading Sessions, Recipients & Duplicate Flagging | FR-050–FR-058, AC-17, Sec. 9, Phase 0 #15 | 2026-12-09 | PASS (Cleared for Phase 13) | [phase-12-audit.md](docs/audits/phase-12-audit.md) |
+| Phase 13 | Reports Submission, Versioning, Approval Workflow & Locking | FR-059–FR-065, AC-17, Sec. 9, Phase 0 #5, #6, #14 | 2026-12-09 | PASS (Cleared for Phase 14) | [phase-13-audit.md](docs/audits/phase-13-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---

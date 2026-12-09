@@ -1,0 +1,251 @@
+<%- include('partials/header') %>
+<% const isEditable = !report.is_locked && (report.status === 'Draft' || report.status === 'Correction Required'); %>
+<% const isReviewable = report.status === 'Submitted - Pending Approval' || report.status === 'Resubmitted'; %>
+<% const linkedIdSet = new Set(report.linked_items.map((i) => Number(i.id))); %>
+
+<section class="card reveal">
+  <p class="eyebrow">
+    <a href="/reports">&larr; Back to Reports</a> · REPORT #<%= report.id %> · <%= typeLabels[report.report_type] || report.report_type %>
+  </p>
+  <h1><%= report.title %></h1>
+  <p class="muted">
+    <strong><%= report.county_code %> — <%= report.county_name %></strong> ·
+    Owner: <strong><%= report.owner_name %></strong> ·
+    Version: <strong>v<%= report.current_version %></strong>
+    <% if (report.approved_at) { %>
+      · Approved by <strong><%= report.approved_by_name %></strong> on <%= formatNairobi(report.approved_at) %>
+    <% } %>
+  </p>
+
+  <div class="pill-list">
+    <span class="badge <%= report.status === 'Approved' ? 'badge-success' : report.status === 'Correction Required' ? 'badge-muted' : 'badge-info' %>">
+      Status: <%= report.status %>
+    </span>
+    <span class="badge badge-info"><%= report.is_locked ? 'Locked (Official)' : 'Editable / In-Flight' %></span>
+    <% for (const [k, v] of Object.entries(report.live_metrics || {})) { %>
+      <span class="badge badge-info"><%= k.replace(/_/g, ' ') %>: <%= v %></span>
+    <% } %>
+  </div>
+
+  <div id="report-detail-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canSubmit && isEditable) { %>
+    <form id="edit-report-form" class="stack-form" data-report-id="<%= report.id %>" data-csrf="<%= csrfToken %>">
+      <label for="edit_title">Report Title</label>
+      <input id="edit_title" name="title" value="<%= report.title %>" required maxlength="200">
+
+      <label for="edit_narrative">Narrative Summary (min 10 chars required to submit)</label>
+      <textarea id="edit_narrative" name="narrative_summary" rows="4"><%= report.narrative_summary || '' %></textarea>
+
+      <label>Linked Operational Records (select at least one before submitting)</label>
+      <% if (report.available_items.length === 0) { %>
+        <p class="muted">No unlinked operational records available for this report type and county yet.</p>
+      <% } else { %>
+        <div class="checkbox-grid">
+          <% for (const opt of report.available_items) { %>
+            <label class="checkbox-card">
+              <input
+                type="checkbox"
+                name="item_ids"
+                value="<%= opt.id %>"
+                <%= linkedIdSet.has(Number(opt.id)) ? 'checked' : '' %>>
+              <span>
+                <strong><%= opt.label %></strong>
+                <div class="muted"><%= opt.item_date %><%= opt.extra ? ' · ' + opt.extra : '' %></div>
+              </span>
+            </label>
+          <% } %>
+        </div>
+      <% } %>
+
+      <div class="action-row">
+        <button type="submit" class="btn btn-secondary">Save Draft</button>
+        <button
+          type="button"
+          id="btn-submit-report"
+          class="btn btn-primary"
+          data-report-id="<%= report.id %>"
+          data-csrf="<%= csrfToken %>">
+          <%= report.status === 'Correction Required' ? 'Resubmit for Approval' : 'Submit for Approval' %>
+        </button>
+      </div>
+    </form>
+  <% } else { %>
+    <h3>Narrative Summary</h3>
+    <p><%= report.narrative_summary || '—' %></p>
+  <% } %>
+</section>
+
+<% if (canApprove && isReviewable) { %>
+  <section class="card reveal">
+    <p class="eyebrow">Supervisor Approval Gate (FR-062, FR-064)</p>
+    <h2>Review &amp; Decision</h2>
+    <div class="grid-form">
+      <div>
+        <label for="review_comments">Review Remarks / Correction Instructions</label>
+        <input id="review_comments" name="comments" placeholder="Optional for approval; mandatory (min 5 chars) to return" maxlength="1000">
+      </div>
+      <div class="form-actions action-row">
+        <button
+          type="button"
+          id="btn-approve-report"
+          class="btn btn-primary"
+          data-report-id="<%= report.id %>"
+          data-csrf="<%= csrfToken %>">
+          Approve &amp; Lock
+        </button>
+        <button
+          type="button"
+          id="btn-return-report"
+          class="btn btn-secondary"
+          data-report-id="<%= report.id %>"
+          data-csrf="<%= csrfToken %>">
+          Return for Correction
+        </button>
+      </div>
+    </div>
+  </section>
+<% } %>
+
+<% if (canReopen && report.status === 'Approved') { %>
+  <section class="card reveal">
+    <p class="eyebrow">Amendment Control (FR-065)</p>
+    <h2>Reopen Approved Report</h2>
+    <div class="grid-form">
+      <div>
+        <label for="reopen_comments">Amendment Reason (mandatory, min 5 chars)</label>
+        <input id="reopen_comments" placeholder="Explain why this locked report is being reopened" maxlength="1000">
+      </div>
+      <div class="form-actions">
+        <button
+          type="button"
+          id="btn-reopen-report"
+          class="btn btn-secondary"
+          data-report-id="<%= report.id %>"
+          data-csrf="<%= csrfToken %>">
+          Reopen Report
+        </button>
+      </div>
+    </div>
+  </section>
+<% } %>
+
+<% if (canPrereview && report.status !== 'Approved') { %>
+  <section class="card reveal">
+    <p class="eyebrow">Operational Completeness Pre-Check</p>
+    <h2>Add Pre-Review Note</h2>
+    <div class="grid-form">
+      <div>
+        <label for="prereview_comments">Pre-Review Note</label>
+        <input id="prereview_comments" placeholder="Completeness observation for submitter / approver" maxlength="1000">
+      </div>
+      <div class="form-actions">
+        <button
+          type="button"
+          id="btn-prereview-note"
+          class="btn btn-secondary"
+          data-report-id="<%= report.id %>"
+          data-csrf="<%= csrfToken %>">
+          Add Note
+        </button>
+      </div>
+    </div>
+  </section>
+<% } %>
+
+<section class="card reveal">
+  <p class="eyebrow">Linked Operational Evidence</p>
+  <h2>Linked Records (<%= report.linked_items.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Record</th>
+          <th>Date</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (report.linked_items.length === 0) { %>
+          <tr>
+            <td colspan="4" class="muted">No operational records linked yet.</td>
+          </tr>
+        <% } %>
+        <% for (const item of report.linked_items) { %>
+          <tr>
+            <td data-label="ID">#<%= item.id %></td>
+            <td data-label="Record"><strong><%= item.label %></strong></td>
+            <td data-label="Date"><%= item.item_date %></td>
+            <td data-label="Status"><span class="badge badge-info"><%= item.status %></span></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card reveal">
+  <p class="eyebrow">Immutable Version &amp; Review History</p>
+  <h2>Submitted Versions (<%= report.versions.length %>) &amp; Review Log (<%= report.reviews.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Version</th>
+          <th>Submitted By</th>
+          <th>Submitted At (EAT)</th>
+          <th>Metrics Snapshot</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (report.versions.length === 0) { %>
+          <tr>
+            <td colspan="4" class="muted">Not submitted yet.</td>
+          </tr>
+        <% } %>
+        <% for (const v of report.versions) { %>
+          <tr>
+            <td data-label="Version"><strong>v<%= v.version_number %></strong></td>
+            <td data-label="Submitted By"><%= v.submitted_by_name %></td>
+            <td data-label="Submitted At"><%= formatNairobi(v.submitted_at) %></td>
+            <td data-label="Metrics Snapshot"><code><%= JSON.stringify(v.payload?.metrics || {}) %></code></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Action</th>
+          <th>Version</th>
+          <th>Reviewer</th>
+          <th>Comments</th>
+          <th>Time (EAT)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (report.reviews.length === 0) { %>
+          <tr>
+            <td colspan="5" class="muted">No review actions recorded yet.</td>
+          </tr>
+        <% } %>
+        <% for (const rev of report.reviews) { %>
+          <tr>
+            <td data-label="Action"><span class="badge badge-info"><%= rev.action %></span></td>
+            <td data-label="Version">v<%= rev.version_number %></td>
+            <td data-label="Reviewer"><%= rev.reviewer_name %></td>
+            <td data-label="Comments"><%= rev.comments || '—' %></td>
+            <td data-label="Time (EAT)"><%= formatNairobi(rev.reviewed_at) %></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/report-detail.js" defer></script>
+<%- include('partials/footer') %>

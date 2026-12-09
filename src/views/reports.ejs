@@ -1,0 +1,144 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Submission, Review &amp; Approval Gate (FR-059–FR-065)</p>
+  <h1>Grant Implementation Reports</h1>
+  <p class="muted">
+    Only operational activities linked to an <strong>Approved</strong> report count toward official dashboard metrics. Draft and returned reports can be edited and resubmitted with full version history.
+  </p>
+
+  <div class="kpi-grid">
+    <article class="kpi-card">
+      <div class="kpi-label">Drafts</div>
+      <div class="kpi-value"><%= summary.draft %></div>
+      <p class="muted">In preparation</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Pending Approval</div>
+      <div class="kpi-value"><%= summary.pending %></div>
+      <p class="muted">Submitted &amp; resubmitted</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Correction Required</div>
+      <div class="kpi-value"><%= summary.correction %></div>
+      <p class="muted">Returned for edits</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Approved &amp; Locked</div>
+      <div class="kpi-value"><%= summary.approved %></div>
+      <p class="muted">Official reported metrics</p>
+    </article>
+  </div>
+
+  <div id="reports-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canSubmit) { %>
+    <form id="create-report-form" class="grid-form" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="report_type">Report Type</label>
+        <select id="report_type" name="report_type" required>
+          <% for (const [key, label] of Object.entries(typeLabels)) { %>
+            <option value="<%= key %>"><%= label %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="report_county_id">County</label>
+        <select id="report_county_id" name="county_id" required>
+          <% for (const c of counties) { %>
+            <option value="<%= c.id %>"><%= c.code %> — <%= c.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="report_title">Report Title</label>
+        <input id="report_title" name="title" placeholder="e.g. Nairobi Q3 Initial Training Report" required maxlength="200">
+      </div>
+      <div>
+        <label for="report_narrative">Initial Narrative Summary (optional in draft)</label>
+        <input id="report_narrative" name="narrative_summary" placeholder="Executive summary of activities & outcomes">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Create Draft Report</button>
+      </div>
+    </form>
+  <% } %>
+
+  <form method="GET" action="/reports" class="inline-filter">
+    <input type="text" name="search" value="<%= filters.search %>" placeholder="Search title or owner...">
+    <select name="report_type" class="compact-input" aria-label="Filter by type">
+      <option value="">All Report Types</option>
+      <% for (const [key, label] of Object.entries(typeLabels)) { %>
+        <option value="<%= key %>" <%= filters.report_type === key ? 'selected' : '' %>><%= label %></option>
+      <% } %>
+    </select>
+    <select name="county_id" class="compact-input" aria-label="Filter by county">
+      <option value="">All Accessible Counties</option>
+      <% for (const c of counties) { %>
+        <option value="<%= c.id %>" <%= String(filters.county_id) === String(c.id) ? 'selected' : '' %>>
+          <%= c.code %> — <%= c.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="status" class="compact-input" aria-label="Filter by status">
+      <option value="">All Statuses</option>
+      <option value="Draft" <%= filters.status === 'Draft' ? 'selected' : '' %>>Draft</option>
+      <option value="Submitted - Pending Approval" <%= filters.status === 'Submitted - Pending Approval' ? 'selected' : '' %>>Submitted - Pending Approval</option>
+      <option value="Correction Required" <%= filters.status === 'Correction Required' ? 'selected' : '' %>>Correction Required</option>
+      <option value="Resubmitted" <%= filters.status === 'Resubmitted' ? 'selected' : '' %>>Resubmitted</option>
+      <option value="Approved" <%= filters.status === 'Approved' ? 'selected' : '' %>>Approved</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/reports" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <p class="muted">Showing <strong><%= reports.length %></strong> of <strong><%= meta.total %></strong> report(s).</p>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Report</th>
+          <th>County</th>
+          <th>Version &amp; Items</th>
+          <th>Status</th>
+          <th>Updated (EAT)</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (reports.length === 0) { %>
+          <tr>
+            <td colspan="6" class="muted">No reports created yet.</td>
+          </tr>
+        <% } %>
+        <% for (const r of reports) { %>
+          <tr>
+            <td data-label="Report">
+              <strong>#<%= r.id %> · <%= r.title %></strong>
+              <div class="muted"><%= typeLabels[r.report_type] || r.report_type %> · Owner: <%= r.owner_name %></div>
+            </td>
+            <td data-label="County"><%= r.county_code %> — <%= r.county_name %></td>
+            <td data-label="Version &amp; Items">
+              <strong>v<%= r.current_version %></strong> · <%= r.linked_item_count %> linked record(s)
+            </td>
+            <td data-label="Status">
+              <span class="badge <%= r.status === 'Approved' ? 'badge-success' : r.status === 'Correction Required' ? 'badge-muted' : 'badge-info' %>">
+                <%= r.status %>
+              </span>
+              <% if (r.is_locked) { %>
+                <span class="badge badge-muted">Locked</span>
+              <% } %>
+            </td>
+            <td data-label="Updated (EAT)"><%= formatNairobi(r.updated_at) %></td>
+            <td data-label="Action">
+              <a href="/reports/<%= r.id %>" class="btn btn-primary">Open</a>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/reports.js" defer></script>
+<%- include('partials/footer') %>
