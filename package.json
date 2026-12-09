@@ -7,7 +7,12 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "migrate": "node database/migrate.js",
+    "postmigrate": "node scripts/update-readme.js --quiet",
     "seed": "node database/seed.js",
+    "readme:update": "node scripts/update-readme.js",
+    "readme:check": "node scripts/update-readme.js --check",
+    "hooks:install": "node scripts/setup-hooks.js",
+    "prepare": "node scripts/setup-hooks.js",
     "test": "node --test tests/*.test.js"
   },
   "engines": {

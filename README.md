@@ -1,0 +1,284 @@
+# Grant M&E System (`grant-me-system`)
+
+Grant Implementation Management, Monitoring, and Evaluation System for the **Computing Curriculum Teacher Training Grant** (Riara University / RPF).
+
+Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/promise`), designed for both local development (XAMPP / standalone MySQL) and cPanel Passenger deployment.
+
+## Current Phase Status
+
+<!-- AUTO:PHASE_STATUS:START -->
+- **Project Version:** `v1.0.0`
+- **Node.js Requirement:** `>=20.0.0`
+- **Latest Completed Phase:** **Phase 2** — Auth, MySQL Sessions, RBAC, Security Hardening & Motion UI (PASS (Cleared for Phase 3))
+- **Completed Phases:** 3 audited phase(s) (`Phase 0` through `Phase 2`)
+- **Next Cleared Phase:** Phase 3 — Project Config, Counties, Trainer History & Targets (`FR-001`–`FR-005`, `AC-01`)
+<!-- AUTO:PHASE_STATUS:END -->
+
+---
+
+## Prerequisites
+
+- **Git**
+- **Node.js** `>= 20.0.0` (LTS recommended) and **npm**
+- **MySQL 8.x** (e.g., via **XAMPP** on Windows or a local/hosted MySQL server)
+
+---
+
+## 1. Clone the Project
+
+```bash
+git clone https://github.com/glearnhub/rpf_ru.git
+cd rpf_ru
+```
+
+---
+
+## 2. Install Dependencies
+
+```bash
+npm install
+```
+
+> **Windows PowerShell note:** If script execution policy blocks `npm.ps1`, run `npm.cmd install` (and `npm.cmd run <script>`) instead.
+
+Running `npm install` also triggers `prepare` (`scripts/setup-hooks.js`), which automatically enables the repository's `.githooks` directory so `README.md` stays synced on phase commits.
+
+---
+
+## 3. Configure the Environment (`.env`)
+
+1. Copy `.env.example` to `.env`:
+
+   **Linux / macOS / Git Bash:**
+   ```bash
+   cp .env.example .env
+   ```
+
+   **Windows PowerShell:**
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Generate a strong `SESSION_SECRET` (at least 32 random characters; mandatory in production):
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+3. Update `.env` with your local or production MySQL credentials, `APP_BASE_URL`, and `SESSION_SECRET`.
+
+### Environment Variables Reference
+
+<!-- AUTO:ENV_VARS:START -->
+| Section | Variable | Example Default |
+|---|---|---|
+| Application | `NODE_ENV` | `development` |
+| Application | `PORT` | `3000` |
+| Application | `APP_BASE_URL` | `http://localhost:3000` |
+| Application | `APP_TIMEZONE` | `Africa/Nairobi` |
+| Application | `TRUST_PROXY` | `0` |
+| MySQL Database | `DB_HOST` | `127.0.0.1` |
+| MySQL Database | `DB_PORT` | `3306` |
+| MySQL Database | `DB_NAME` | `rpf_ru_grant` |
+| MySQL Database | `DB_USER` | `root` |
+| MySQL Database | `DB_PASSWORD` | *(empty)* |
+| MySQL Database | `DB_CONNECTION_LIMIT` | `10` |
+| MySQL Database | `DB_CREATE_IF_MISSING` | `true` |
+| Session & Security | `SESSION_SECRET` | `replace-with-at-least-32-random-characters` |
+| Session & Security | `SESSION_COOKIE_NAME` | `grant_me.sid` |
+| Session & Security | `SESSION_MAX_AGE_MS` | `28800000` |
+| Session & Security | `LOGIN_MAX_ATTEMPTS` | `5` |
+| Session & Security | `LOGIN_LOCK_MINUTES` | `15` |
+| Evidence File Storage (keep outside public web root) | `UPLOAD_DIR` | `./storage/uploads` |
+| Evidence File Storage (keep outside public web root) | `MAX_UPLOAD_BYTES` | `10485760` |
+| Evidence File Storage (keep outside public web root) | `MAX_UPLOAD_FILES` | `5` |
+| Optional Email Notifications | `SMTP_ENABLED` | `false` |
+| Optional Email Notifications | `SMTP_HOST` | *(empty)* |
+| Optional Email Notifications | `SMTP_PORT` | `587` |
+| Optional Email Notifications | `SMTP_SECURE` | `false` |
+| Optional Email Notifications | `SMTP_USER` | *(empty)* |
+| Optional Email Notifications | `SMTP_PASS` | *(empty)* |
+| Optional Email Notifications | `SMTP_FROM` | `noreply@example.org` |
+<!-- AUTO:ENV_VARS:END -->
+
+> **Security note:** `.env` is excluded from Git via `.gitignore`. Never commit real credentials or production secrets.
+
+---
+
+## 4. Database Setup, Migrations & Seeding
+
+1. Ensure MySQL is running (e.g., start **MySQL** in the XAMPP Control Panel on `127.0.0.1:3306`).
+2. Keep `DB_CREATE_IF_MISSING=true` in `.env` (for local development) so the migration runner creates the database automatically if it does not exist yet.
+3. Run migrations and seeds:
+
+```bash
+npm run migrate
+npm run seed
+```
+
+### Default Seeded Super Admin Login (Development Only)
+
+When the `users` table is empty in non-production environments, `database/seeds/001_roles_permissions.js` bootstraps an initial **SA (Super Admin)** account:
+
+- **Email:** `admin@grantme.local` (override with `SEED_ADMIN_EMAIL`)
+- **Password:** `ChangeMe123!` (override with `SEED_ADMIN_PASSWORD`; required explicitly in production)
+
+Change this password immediately after first login.
+
+<!-- AUTO:MIGRATIONS:START -->
+### SQL Migrations (`database/migrations/`)
+- [`001_init_core_identity.sql`](database/migrations/001_init_core_identity.sql)
+- [`002_security_session_version.sql`](database/migrations/002_security_session_version.sql)
+
+### Seed Scripts (`database/seeds/`)
+- [`000_placeholder.js`](database/seeds/000_placeholder.js)
+- [`001_roles_permissions.js`](database/seeds/001_roles_permissions.js)
+<!-- AUTO:MIGRATIONS:END -->
+
+---
+
+## 5. Run the Application
+
+### Development (with auto-restart on file changes)
+
+```bash
+npm run dev
+```
+
+### Standard / Production Start
+
+```bash
+npm start
+```
+
+The server listens on `http://localhost:3000` by default (configurable via `PORT` in `.env`).
+
+### Verify Health & Run Tests
+
+- **Health endpoint:** `GET http://localhost:3000/api/v1/health` (returns HTTP `200` when Express and MySQL are connected)
+- **Automated test suite:**
+  ```bash
+  npm test
+  ```
+
+---
+
+## 6. Production / cPanel Passenger Deployment
+
+- **Application startup file (Passenger):** `app.js` (exports the configured Express app without binding a port manually)
+- **Standalone Node entrypoint:** `server.js` (binds `PORT` with graceful `SIGTERM`/`SIGINT` shutdown)
+- Set `NODE_ENV=production`, `TRUST_PROXY=1`, a strong 32+ character `SESSION_SECRET`, and `DB_CREATE_IF_MISSING=false` (pre-create the database in cPanel MySQL Databases).
+- Ensure `UPLOAD_DIR` (`./storage/uploads`) stays outside the public web root and is writable by the Node process.
+- Run `npm run migrate` and `SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD=... npm run seed` once after initial deployment.
+
+---
+
+## 7. Project Structure
+
+```text
+.
+├── app.js                     # cPanel Passenger Express entrypoint
+├── server.js                  # Local / standalone HTTP server entrypoint
+├── .env.example               # Environment configuration template
+├── database/
+│   ├── migrate.js             # Idempotent SQL migration runner
+│   ├── seed.js                # Database seed runner
+│   ├── migrations/            # Ordered SQL migration scripts
+│   └── seeds/                 # Role, permission & bootstrap seed scripts
+├── docs/
+│   ├── phase-0-baseline.md    # Baseline architecture & RBAC specification
+│   └── audits/                # Per-phase audit reports (phase-N-audit.md)
+├── public/                    # Static CSS & client-side JS assets
+├── scripts/
+│   ├── update-readme.js       # Automatic README phase & metadata synchronizer
+│   └── setup-hooks.js         # Installs .githooks path into local git config
+├── src/
+│   ├── app.js                 # Express app factory (security, sessions, routes)
+│   ├── config/                # Environment, MySQL pool & MySQL session store
+│   ├── middleware/            # Auth, RBAC, CSRF, security headers, error handler
+│   ├── modules/               # Domain feature modules
+│   ├── routes/                # Versioned /api/v1 router
+│   ├── utils/                 # API response & date helpers
+│   └── views/                 # Server-rendered EJS templates
+├── storage/uploads/           # Private evidence uploads (outside public/)
+└── tests/                     # Node built-in test runner suites
+```
+
+---
+
+## 8. Implemented Modules & API Endpoints
+
+<!-- AUTO:MODULES:START -->
+### Feature Modules (`src/modules/`)
+| Module | Files |
+|---|---|
+| `audit` | `audit.routes.js`, `audit.service.js` |
+| `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
+| `users` | `users.routes.js`, `users.service.js` |
+
+### Mounted API Routes (`src/routes/api.v1.js`)
+| Type | Endpoint |
+|---|---|
+| `GET` | `/api/v1/health` |
+| `MOUNT` | `/api/v1/auth` |
+| `MOUNT` | `/api/v1/users` |
+| `MOUNT` | `/api/v1/audit-logs` |
+<!-- AUTO:MODULES:END -->
+
+---
+
+## 9. Scripts & Test Suites
+
+<!-- AUTO:SCRIPTS:START -->
+### npm Scripts (`package.json`)
+| Command | Script |
+|---|---|
+| `npm run start` | `node server.js` |
+| `npm run dev` | `node --watch server.js` |
+| `npm run migrate` | `node database/migrate.js` |
+| `npm run postmigrate` | `node scripts/update-readme.js --quiet` |
+| `npm run seed` | `node database/seed.js` |
+| `npm run readme:update` | `node scripts/update-readme.js` |
+| `npm run readme:check` | `node scripts/update-readme.js --check` |
+| `npm run hooks:install` | `node scripts/setup-hooks.js` |
+| `npm run prepare` | `node scripts/setup-hooks.js` |
+| `npm run test` | `node --test tests/*.test.js` |
+
+### Automated Test Suites (`tests/`)
+- [`phase1.health.test.js`](tests/phase1.health.test.js)
+- [`phase2.auth.test.js`](tests/phase2.auth.test.js)
+- [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
+- [`readme.sync.test.js`](tests/readme.sync.test.js)
+<!-- AUTO:SCRIPTS:END -->
+
+---
+
+## 10. Phase Completion History
+
+This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs/audits/) after every phase.
+
+<!-- AUTO:PHASE_HISTORY:START -->
+| Phase | Summary | Spec Coverage | Audit Date | Result | Audit Report |
+|---|---|---|---|---|---|
+| Phase 0 | Baseline Design & Open Decisions | Baseline / Spec Sec. 18 | 2026-12-09 | PASS (Ready for Phase 1) | [phase-0-audit.md](docs/audits/phase-0-audit.md) |
+| Phase 1 | Scaffold, Database Pool & Migrations | Sec. 10.1–10.5, Sec. 9.1 | 2026-12-09 | PASS (Cleared for Phase 2) | [phase-1-audit.md](docs/audits/phase-1-audit.md) |
+| Phase 2 | Auth, MySQL Sessions, RBAC, Security Hardening & Motion UI | Sec. 5, Sec. 11, Sec. 12, Sec. 13, AC-17 | 2026-12-09 | PASS (Cleared for Phase 3) | [phase-2-audit.md](docs/audits/phase-2-audit.md) |
+<!-- AUTO:PHASE_HISTORY:END -->
+
+---
+
+## 11. Automatic README Updates After Every Phase
+
+`README.md` stays up to date automatically via [`scripts/update-readme.js`](scripts/update-readme.js), which refreshes all `<!-- AUTO:*:START --> ... <!-- AUTO:*:END -->` sections from live repository state (phase audit reports, `.env.example`, `src/modules/`, `src/routes/api.v1.js`, `database/migrations/`, `database/seeds/`, `package.json`, and `tests/`).
+
+Automatic sync triggers:
+
+1. **Git pre-commit hook (`.githooks/pre-commit`)**: Enabled automatically on `npm install` (or manually via `npm run hooks:install`). Whenever a commit touches `docs/audits/`, `database/`, `src/modules/`, `src/routes/`, `tests/`, `package.json`, or `.env.example`, it regenerates and stages `README.md`.
+2. **Post-migration hook (`postmigrate`)**: Running `npm run migrate` automatically syncs `README.md`.
+3. **Test suite enforcement (`tests/readme.sync.test.js`)**: Running `npm test` verifies that `README.md` matches the latest phase state (`npm run readme:check`).
+4. **Workspace agent rule (`.agents/rules/readme-phase-sync.md`)**: Ensures AI-assisted phase completions always update and verify `README.md`.
+5. **Manual run anytime**:
+   ```bash
+   npm run readme:update   # Sync README.md
+   npm run readme:check    # Verify README.md is up to date (CI / audit gate)
+   ```
