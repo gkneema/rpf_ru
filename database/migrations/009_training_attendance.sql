@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS training_attendance (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  event_id BIGINT UNSIGNED NOT NULL,
+  training_day_id BIGINT UNSIGNED NOT NULL,
+  participant_id BIGINT UNSIGNED NOT NULL,
+  status ENUM('Present', 'Absent', 'Late/Partial', 'Excused') NOT NULL,
+  recorded_by BIGINT UNSIGNED NULL,
+  recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  corrected_by BIGINT UNSIGNED NULL,
+  corrected_at DATETIME NULL,
+  correction_reason VARCHAR(300) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_ta_day_participant (training_day_id, participant_id),
+  KEY idx_ta_event_day (event_id, training_day_id),
+  KEY idx_ta_participant (participant_id),
+  CONSTRAINT fk_ta_event FOREIGN KEY (event_id) REFERENCES training_events (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ta_day FOREIGN KEY (training_day_id) REFERENCES training_days (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ta_participant FOREIGN KEY (participant_id) REFERENCES training_participants (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ta_recorded_by FOREIGN KEY (recorded_by) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_ta_corrected_by FOREIGN KEY (corrected_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

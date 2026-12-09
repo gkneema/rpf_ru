@@ -5,6 +5,7 @@ const { formatNairobi } = require('../utils/dates');
 const { asyncHandler } = require('../utils/apiResponse');
 const trainingService = require('../modules/training/training.service');
 const logisticsService = require('../modules/logistics/logistics.service');
+const attendanceService = require('../modules/attendance/attendance.service');
 const countiesService = require('../modules/counties/counties.service');
 const settingsService = require('../modules/settings/settings.service');
 
@@ -89,6 +90,29 @@ router.get(
       summary,
       categories,
       canManageLogistics,
+      formatNairobi
+    });
+  })
+);
+
+router.get(
+  '/training-events/:id/attendance',
+  requireAuth,
+  requirePermission(['attendance:write', 'attendance:correct', 'training:view', 'training:write']),
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.id, 'eventId');
+    const register = await attendanceService.getEventAttendanceRegister(eventId, { user: req.user });
+
+    const requestedDayId = req.query.day_id ? Number(req.query.day_id) : null;
+    const selectedDay =
+      register.days.find((d) => Number(d.id) === requestedDayId) || register.days[0] || null;
+
+    return res.render('training_attendance', {
+      title: `Attendance · ${register.event.title} · RU RPF`,
+      register,
+      selectedDay,
+      canWriteAttendance: req.user.permissions.has('attendance:write'),
+      canCorrectAttendance: req.user.permissions.has('attendance:correct'),
       formatNairobi
     });
   })

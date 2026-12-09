@@ -37,27 +37,35 @@ async function query(sql, params = []) {
 
 /**
  * Executes a callback inside an ACID database transaction.
- * Rolls back automatically if the callback throws.
+ * Rolls back automatically if the callback throws and retries transient MySQL deadlocks.
  * @param {(conn: import('mysql2/promise').PoolConnection) => Promise<T>} fn
  * @template T
  * @returns {Promise<T>}
  */
-async function withTransaction(fn) {
-  const conn = await getPool().getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await fn(conn);
-    await conn.commit();
-    return result;
-  } catch (err) {
+async function withTransaction(fn, { maxRetries = 3 } = {}) {
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const conn = await getPool().getConnection();
     try {
-      await conn.rollback();
-    } catch (_) {
-      // Preserve original error if rollback itself fails
+      await conn.beginTransaction();
+      const result = await fn(conn);
+      await conn.commit();
+      return result;
+    } catch (err) {
+      try {
+        await conn.rollback();
+      } catch (_) {
+        // Preserve original error if rollback itself fails
+      }
+      const isDeadlock = err && (err.code === 'ER_LOCK_DEADLOCK' || err.errno === 1213);
+      if (isDeadlock && attempt < maxRetries) {
+        const delayMs = 25 * (attempt + 1) + Math.floor(Math.random() * 25);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      throw err;
+    } finally {
+      conn.release();
     }
-    throw err;
-  } finally {
-    conn.release();
   }
 }
 

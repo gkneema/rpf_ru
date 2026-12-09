@@ -1,7 +1,9 @@
 <%- include('partials/header') %>
 <section class="card reveal">
   <p class="eyebrow">
-    <a href="/training-events/<%= summary.event.id %>">&larr; Back to Event</a> · LOGISTICS &amp; CHECK-IN (FR-021–FR-038)
+    <a href="/training-events/<%= summary.event.id %>">&larr; Back to Event</a> ·
+    <a href="/training-events/<%= summary.event.id %>/attendance">Daily Attendance</a> ·
+    LOGISTICS &amp; CHECK-IN (FR-021–FR-038)
   </p>
   <h1><%= summary.event.title %> — Logistics Desk</h1>
   <p class="muted">

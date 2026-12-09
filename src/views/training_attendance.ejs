@@ -1,0 +1,181 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">
+    <a href="/training-events/<%= register.event.id %>">&larr; Back to Event</a> ·
+    <a href="/training-events/<%= register.event.id %>/logistics">Logistics Desk</a> ·
+    DAILY ATTENDANCE (FR-026–FR-030)
+  </p>
+  <h1><%= register.event.title %> — Daily Attendance Register</h1>
+  <p class="muted">
+    Qualifying Threshold: <strong><%= register.event.qualifying_days_required %></strong> day(s) ·
+    Qualifying Rule: <strong><%= register.late_partial_qualifies ? 'Present or Late/Partial' : 'Present only (strict)' %></strong>
+    (<code>Excused</code> and <code>Absent</code> never qualify).
+  </p>
+
+  <div class="pill-list">
+    <% for (const ds of register.day_summaries) { %>
+      <a
+        href="/training-events/<%= register.event.id %>/attendance?day_id=<%= ds.day_id %>"
+        class="btn <%= selectedDay && Number(selectedDay.id) === Number(ds.day_id) ? 'btn-primary' : 'btn-secondary' %>">
+        Day <%= ds.day_number %> (<%= ds.session_date %>) · P:<%= ds.Present %> / U:<%= ds.unmarked %>
+      </a>
+    <% } %>
+  </div>
+
+  <div id="attendance-feedback" class="alert hidden" role="status"></div>
+</section>
+
+<% if (selectedDay) { %>
+  <section class="card reveal">
+    <p class="eyebrow">Session Roll Call</p>
+    <h2>Day <%= selectedDay.day_number %> — <%= selectedDay.session_date %></h2>
+
+    <% if (register.participants.length === 0) { %>
+      <p class="muted">No participants checked in yet. Check in participants at the <a href="/training-events/<%= register.event.id %>/logistics">Logistics Desk</a> first.</p>
+    <% } else { %>
+      <% if (canWriteAttendance && register.event.status !== 'closed' && register.event.status !== 'cancelled') { %>
+        <div class="pill-list">
+          <button type="button" id="btn-mark-all-present" class="btn btn-secondary">Mark All Unmarked Present</button>
+          <button
+            type="button"
+            id="btn-save-day-attendance"
+            class="btn btn-primary"
+            data-event-id="<%= register.event.id %>"
+            data-day-id="<%= selectedDay.id %>"
+            data-csrf="<%= csrfToken %>">
+            Save Unmarked Attendance
+          </button>
+        </div>
+      <% } %>
+
+      <div class="table-wrap">
+        <table class="responsive-table">
+          <thead>
+            <tr>
+              <th>Participant</th>
+              <th>Room</th>
+              <th>School (Snapshot)</th>
+              <th>Day <%= selectedDay.day_number %> Status</th>
+              <th>Audit / Correction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% for (const p of register.participants) { %>
+              <% const rec = p.attendance_by_day[selectedDay.id]; %>
+              <tr>
+                <td data-label="Participant">
+                  <strong><%= p.teacher_name %></strong>
+                  <div class="muted"><%= p.participation_type %><%= p.tsc_number ? ' · ' + p.tsc_number : '' %></div>
+                </td>
+                <td data-label="Room"><%= p.room_name || 'Unassigned' %></td>
+                <td data-label="School">
+                  <%= p.school_name_snapshot %>
+                  <div class="muted"><%= p.school_category_name_snapshot %></div>
+                </td>
+                <td data-label="Day Status">
+                  <% if (rec) { %>
+                    <span class="badge <%= rec.status === 'Present' ? 'badge-success' : rec.status === 'Absent' ? 'badge-muted' : 'badge-info' %>">
+                      <%= rec.status %>
+                    </span>
+                    <div class="muted">
+                      Recorded by <%= rec.recorded_by_name || 'System' %>
+                      <% if (rec.corrected_at) { %>
+                        · Corrected: "<%= rec.correction_reason %>"
+                      <% } %>
+                    </div>
+                  <% } else if (canWriteAttendance && register.event.status !== 'closed' && register.event.status !== 'cancelled') { %>
+                    <select class="compact-input js-unmarked-status" data-participant-id="<%= p.id %>" aria-label="Attendance status for <%= p.teacher_name %>">
+                      <option value="">-- Select --</option>
+                      <option value="Present">Present</option>
+                      <option value="Absent">Absent</option>
+                      <option value="Late/Partial">Late/Partial</option>
+                      <option value="Excused">Excused</option>
+                    </select>
+                  <% } else { %>
+                    <span class="badge badge-muted">Unmarked</span>
+                  <% } %>
+                </td>
+                <td data-label="Audit / Correction">
+                  <% if (rec && canCorrectAttendance) { %>
+                    <div class="action-row">
+                      <select class="compact-input js-correct-status" data-attendance-id="<%= rec.id %>" aria-label="Corrected status for <%= p.teacher_name %>">
+                        <option value="Present" <%= rec.status === 'Present' ? 'selected' : '' %>>Present</option>
+                        <option value="Absent" <%= rec.status === 'Absent' ? 'selected' : '' %>>Absent</option>
+                        <option value="Late/Partial" <%= rec.status === 'Late/Partial' ? 'selected' : '' %>>Late/Partial</option>
+                        <option value="Excused" <%= rec.status === 'Excused' ? 'selected' : '' %>>Excused</option>
+                      </select>
+                      <input
+                        type="text"
+                        class="compact-input js-correct-reason"
+                        data-attendance-id="<%= rec.id %>"
+                        placeholder="Correction reason (min 5 chars)"
+                        maxlength="300">
+                      <button
+                        type="button"
+                        class="btn btn-secondary js-apply-correction"
+                        data-event-id="<%= register.event.id %>"
+                        data-attendance-id="<%= rec.id %>"
+                        data-csrf="<%= csrfToken %>">
+                        Correct
+                      </button>
+                    </div>
+                  <% } else if (rec) { %>
+                    <span class="muted"><%= formatNairobi(rec.recorded_at) %></span>
+                  <% } else { %>
+                    <span class="muted">Pending roll call</span>
+                  <% } %>
+                </td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="card reveal">
+  <p class="eyebrow">Cumulative Qualifying Summary</p>
+  <h2>Participant Attendance Across All Days</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Participant</th>
+          <th>Type</th>
+          <% for (const d of register.days) { %>
+            <th>D<%= d.day_number %></th>
+          <% } %>
+          <th>Qualifying Days</th>
+          <th>Threshold Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (register.participants.length === 0) { %>
+          <tr>
+            <td colspan="<%= register.days.length + 4 %>" class="muted">No checked-in participants yet.</td>
+          </tr>
+        <% } %>
+        <% for (const p of register.participants) { %>
+          <tr>
+            <td data-label="Participant"><strong><%= p.teacher_name %></strong></td>
+            <td data-label="Type"><span class="badge badge-info"><%= p.participation_type %></span></td>
+            <% for (const d of register.days) { %>
+              <% const r = p.attendance_by_day[d.id]; %>
+              <td data-label="Day <%= d.day_number %>"><%= r ? r.status : '—' %></td>
+            <% } %>
+            <td data-label="Qualifying Days"><strong><%= p.qualifying_days_count %></strong> / <%= register.event.qualifying_days_required %></td>
+            <td data-label="Threshold Status">
+              <span class="badge <%= p.meets_qualifying_threshold ? 'badge-success' : 'badge-muted' %>">
+                <%= p.meets_qualifying_threshold ? 'Qualified' : 'Not Qualified' %>
+              </span>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/training-attendance.js" defer></script>
+<%- include('partials/footer') %>
