@@ -28,8 +28,17 @@
         <div id="nav-drawer" class="nav-drawer">
           <nav class="nav-links" aria-label="Main navigation">
             <a href="/dashboard">Dashboard</a>
+            <% if (userPermissions.has('counties:view') || userPermissions.has('counties:manage')) { %>
+              <a href="/admin/counties">Counties</a>
+            <% } %>
+            <% if (userPermissions.has('targets:view') || userPermissions.has('targets:manage')) { %>
+              <a href="/admin/targets">Targets</a>
+            <% } %>
             <% if (userPermissions.has('users:manage')) { %>
               <a href="/admin/users">Users &amp; Roles</a>
+            <% } %>
+            <% if (userPermissions.has('settings:manage')) { %>
+              <a href="/admin/settings">Settings</a>
             <% } %>
             <% if (userPermissions.has('audit:view')) { %>
               <a href="/admin/audit-logs">Audit Logs</a>

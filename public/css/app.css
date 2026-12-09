@@ -355,6 +355,18 @@ body {
   display: inline;
 }
 
+.action-row {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.compact-input {
+  min-width: 110px;
+  min-height: 36px;
+  padding: 0.35rem 0.55rem;
+}
+
 label {
   display: block;
   font-size: 0.85rem;

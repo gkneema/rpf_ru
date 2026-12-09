@@ -39,8 +39,13 @@
       </select>
     </div>
     <div>
-      <label for="county_id">County ID (optional)</label>
-      <input id="county_id" name="county_id" type="number" min="1" placeholder="e.g. 1">
+      <label for="county_id">County (optional)</label>
+      <select id="county_id" name="county_id">
+        <option value="">None / Global</option>
+        <% for (const c of (counties || [])) { %>
+          <option value="<%= c.id %>"><%= c.code %> — <%= c.name %></option>
+        <% } %>
+      </select>
     </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Create User</button>

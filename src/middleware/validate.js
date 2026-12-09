@@ -31,7 +31,29 @@ function parsePositiveInt(value, fieldName = 'id') {
   return num;
 }
 
+/**
+ * Validates and returns a strict YYYY-MM-DD calendar date string.
+ */
+function parseIsoDateOnly(value, fieldName = 'date', { defaultToday = false } = {}) {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    if (defaultToday) {
+      return new Date().toISOString().slice(0, 10);
+    }
+    throw new AppError(422, 'INVALID_DATE', `${fieldName} must be a valid YYYY-MM-DD date.`);
+  }
+  const str = String(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    throw new AppError(422, 'INVALID_DATE', `${fieldName} must be formatted as YYYY-MM-DD.`);
+  }
+  const parsed = new Date(`${str}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== str) {
+    throw new AppError(422, 'INVALID_DATE', `${fieldName} is not a valid calendar date.`);
+  }
+  return str;
+}
+
 module.exports = {
   requireFields,
-  parsePositiveInt
+  parsePositiveInt,
+  parseIsoDateOnly
 };

@@ -8,6 +8,7 @@ const { formatNairobi } = require('../../utils/dates');
 const { asyncHandler } = require('../../utils/apiResponse');
 const authService = require('./auth.service');
 const usersService = require('../users/users.service');
+const countiesService = require('../counties/counties.service');
 const { listAuditLogs, recordAudit } = require('../audit/audit.service');
 
 const router = express.Router();
@@ -77,9 +78,12 @@ router.get(
   '/dashboard',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const [userStats, auditStats] = await Promise.all([
+    const allowedCountyIds = getAllowedCountyIds(req.user);
+    const [userStats, auditStats, counties, targetStats] = await Promise.all([
       query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
-      query('SELECT COUNT(*) AS total_events FROM audit_logs')
+      query('SELECT COUNT(*) AS total_events FROM audit_logs'),
+      countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
+      query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1')
     ]);
     return res.render('dashboard', {
       title: 'Dashboard · RU RPF',
@@ -89,6 +93,9 @@ router.get(
         activeUsers: Number(userStats[0]?.active_users || 0),
         totalUsers: Number(userStats[0]?.total_users || 0),
         auditEvents: Number(auditStats[0]?.total_events || 0),
+        activeCounties: counties.length,
+        assignedCounties: counties.filter((c) => c.active_trainer_id).length,
+        activeTargets: Number(targetStats[0]?.active_targets || 0),
         permissionsCount: req.user.permissions.size
       }
     });
@@ -100,15 +107,17 @@ router.get(
   requireAuth,
   requirePermission('users:manage'),
   asyncHandler(async (req, res) => {
-    const [usersResult, roles] = await Promise.all([
+    const [usersResult, roles, counties] = await Promise.all([
       usersService.listUsers({ queryParams: req.query }),
-      usersService.listRoles()
+      usersService.listRoles(),
+      countiesService.listCounties({ allowedCountyIds: null, includeInactive: false })
     ]);
     return res.render('admin_users', {
       title: 'Users & Roles · RU RPF',
       users: usersResult.items,
       meta: usersResult.meta,
       roles,
+      counties,
       formatNairobi
     });
   })

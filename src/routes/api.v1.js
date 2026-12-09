@@ -5,6 +5,9 @@ const config = require('../config/env');
 const authRoutes = require('../modules/auth/auth.routes');
 const usersRoutes = require('../modules/users/users.routes');
 const auditRoutes = require('../modules/audit/audit.routes');
+const settingsRoutes = require('../modules/settings/settings.routes');
+const countiesRoutes = require('../modules/counties/counties.routes');
+const targetsRoutes = require('../modules/targets/targets.routes');
 
 const router = express.Router();
 
@@ -32,5 +35,8 @@ router.get('/health', async (_req, res) => {
 router.use('/auth', authRoutes);
 router.use('/users', usersRoutes);
 router.use('/audit-logs', auditRoutes);
+router.use('/settings', settingsRoutes);
+router.use('/counties', countiesRoutes);
+router.use('/targets', targetsRoutes);
 
 module.exports = router;

@@ -25,21 +25,21 @@
   </article>
 
   <article class="kpi-card reveal reveal-delay-1">
-    <div class="kpi-label">Assigned Permissions</div>
-    <div class="kpi-value" data-count-to="<%= stats.permissionsCount %>"><%= stats.permissionsCount %></div>
+    <div class="kpi-label">Active Counties</div>
+    <div class="kpi-value" data-count-to="<%= stats.activeCounties %>"><%= stats.activeCounties %></div>
     <div class="progress-track">
-      <div class="progress-fill" data-progress-pct="<%= Math.min(100, Math.round((stats.permissionsCount / 33) * 100)) %>"></div>
+      <div class="progress-fill" data-progress-pct="<%= stats.activeCounties > 0 ? Math.round((stats.assignedCounties / stats.activeCounties) * 100) : 0 %>"></div>
     </div>
-    <p class="muted">Server-enforced RBAC rules</p>
+    <p class="muted"><%= stats.assignedCounties %> assigned to Master Trainers</p>
   </article>
 
   <article class="kpi-card reveal reveal-delay-2">
-    <div class="kpi-label">Audit Events Logged</div>
-    <div class="kpi-value" data-count-to="<%= stats.auditEvents %>"><%= stats.auditEvents %></div>
+    <div class="kpi-label">Configured Targets</div>
+    <div class="kpi-value" data-count-to="<%= stats.activeTargets %>"><%= stats.activeTargets %></div>
     <div class="progress-track">
       <div class="progress-fill" data-progress-pct="100"></div>
     </div>
-    <p class="muted">Immutable accountability trail</p>
+    <p class="muted"><%= stats.auditEvents %> audit events logged</p>
   </article>
 
   <article class="kpi-card reveal reveal-delay-3">
@@ -47,11 +47,11 @@
     <div class="ring-chart-wrap">
       <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
-        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="16" data-ring-circ="251.2"></circle>
+        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="22" data-ring-circ="251.2"></circle>
       </svg>
       <div>
-        <div class="kpi-value" data-count-to="16" data-count-suffix="%">16%</div>
-        <p class="muted">Security &amp; Auth Foundation Active</p>
+        <div class="kpi-value" data-count-to="22" data-count-suffix="%">22%</div>
+        <p class="muted">Governance, Counties &amp; Targets Active</p>
       </div>
     </div>
   </article>
@@ -61,7 +61,7 @@
   <p class="eyebrow">Module Roadmap</p>
   <h2>Upcoming Operational &amp; Analytics Modules</h2>
   <p class="muted">
-    Project counties, teacher &amp; school registers, training logistics, school visits, curriculum cascading, report approvals, and Chart.js analytics will appear here across Phases 3–18.
+    Schools &amp; teachers registers, bulk CSV/Excel imports, training logistics, school visits, curriculum cascading, report approvals, and Chart.js analytics will appear here across Phases 4–18.
   </p>
 </section>
 <%- include('partials/footer') %>

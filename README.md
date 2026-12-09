@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 2** — Auth, MySQL Sessions, RBAC, Security Hardening & Motion UI (PASS (Cleared for Phase 3))
-- **Completed Phases:** 3 audited phase(s) (`Phase 0` through `Phase 2`)
-- **Next Cleared Phase:** Phase 3 — Project Config, Counties, Trainer History & Targets (`FR-001`–`FR-005`, `AC-01`)
+- **Latest Completed Phase:** **Phase 3** — Project Config, Counties, Trainer History & Targets (PASS (Cleared for Phase 4))
+- **Completed Phases:** 4 audited phase(s) (`Phase 0` through `Phase 3`)
+- **Next Cleared Phase:** Phase 4 — Central School Register & Duplicate Screening (`FR-006`–`FR-009`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -129,10 +129,12 @@ Change this password immediately after first login.
 ### SQL Migrations (`database/migrations/`)
 - [`001_init_core_identity.sql`](database/migrations/001_init_core_identity.sql)
 - [`002_security_session_version.sql`](database/migrations/002_security_session_version.sql)
+- [`003_governance_counties_targets.sql`](database/migrations/003_governance_counties_targets.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)
 - [`001_roles_permissions.js`](database/seeds/001_roles_permissions.js)
+- [`002_governance_defaults.js`](database/seeds/002_governance_defaults.js)
 <!-- AUTO:MIGRATIONS:END -->
 
 ---
@@ -214,6 +216,9 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 |---|---|
 | `audit` | `audit.routes.js`, `audit.service.js` |
 | `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
+| `counties` | `counties.routes.js`, `counties.service.js` |
+| `settings` | `settings.routes.js`, `settings.service.js` |
+| `targets` | `targets.routes.js`, `targets.service.js` |
 | `users` | `users.routes.js`, `users.service.js` |
 
 ### Mounted API Routes (`src/routes/api.v1.js`)
@@ -223,6 +228,9 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/auth` |
 | `MOUNT` | `/api/v1/users` |
 | `MOUNT` | `/api/v1/audit-logs` |
+| `MOUNT` | `/api/v1/settings` |
+| `MOUNT` | `/api/v1/counties` |
+| `MOUNT` | `/api/v1/targets` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -248,6 +256,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase1.health.test.js`](tests/phase1.health.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
+- [`phase3.governance.test.js`](tests/phase3.governance.test.js)
 - [`readme.sync.test.js`](tests/readme.sync.test.js)
 <!-- AUTO:SCRIPTS:END -->
 
@@ -263,6 +272,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 0 | Baseline Design & Open Decisions | Baseline / Spec Sec. 18 | 2026-12-09 | PASS (Ready for Phase 1) | [phase-0-audit.md](docs/audits/phase-0-audit.md) |
 | Phase 1 | Scaffold, Database Pool & Migrations | Sec. 10.1–10.5, Sec. 9.1 | 2026-12-09 | PASS (Cleared for Phase 2) | [phase-1-audit.md](docs/audits/phase-1-audit.md) |
 | Phase 2 | Auth, MySQL Sessions, RBAC, Security Hardening & Motion UI | Sec. 5, Sec. 11, Sec. 12, Sec. 13, AC-17 | 2026-12-09 | PASS (Cleared for Phase 3) | [phase-2-audit.md](docs/audits/phase-2-audit.md) |
+| Phase 3 | Project Config, Counties, Trainer History & Targets | FR-001–FR-005, AC-01, Sec. 8.3, Sec. 9 | 2026-12-09 | PASS (Cleared for Phase 4) | [phase-3-audit.md](docs/audits/phase-3-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---
