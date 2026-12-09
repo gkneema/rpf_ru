@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 11** — School Visits, 2-Visit Cap, Exception Authority & Follow-Up Actions (PASS (Cleared for Phase 12))
-- **Completed Phases:** 12 audited phase(s) (`Phase 0` through `Phase 11`)
-- **Next Cleared Phase:** Phase 12 — Curriculum Cascading Sessions, Recipients & Duplicate Flagging (`FR-050`–`FR-058`)
+- **Latest Completed Phase:** **Phase 12** — Curriculum Cascading Sessions, Recipients & Duplicate Flagging (PASS (Cleared for Phase 13))
+- **Completed Phases:** 13 audited phase(s) (`Phase 0` through `Phase 12`)
+- **Next Cleared Phase:** Phase 13 — Reports Submission, Versioning, Approval Workflow & Locking (`FR-059`–`FR-065`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -226,6 +226,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `attendance` | `attendance.routes.js`, `attendance.service.js` |
 | `audit` | `audit.routes.js`, `audit.service.js` |
 | `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
+| `cascading` | `cascading.routes.js`, `cascading.service.js` |
 | `counties` | `counties.routes.js`, `counties.service.js` |
 | `eligibility` | `eligibility.routes.js`, `eligibility.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
@@ -256,6 +257,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/attendance` |
 | `MOUNT` | `/api/v1/eligibility` |
 | `MOUNT` | `/api/v1/visits` |
+| `MOUNT` | `/api/v1/cascading` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -281,6 +283,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase1.health.test.js`](tests/phase1.health.test.js)
 - [`phase10.eligibility.test.js`](tests/phase10.eligibility.test.js)
 - [`phase11.visits.test.js`](tests/phase11.visits.test.js)
+- [`phase12.cascading.test.js`](tests/phase12.cascading.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -314,6 +317,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 9 | Daily Attendance Tracking & Audited Attendance Corrections | FR-026–FR-030, Sec. 8.3, Sec. 9, Phase 0 #13 | 2026-12-09 | PASS (Cleared for Phase 10) | [phase-9-audit.md](docs/audits/phase-9-audit.md) |
 | Phase 10 | Review Training Eligibility Computation & Exception Overrides | FR-039–FR-042, Sec. 8.3, Sec. 9, Sec. 18 #2, Phase 0 #13 | 2026-12-09 | PASS (Cleared for Phase 11) | [phase-10-audit.md](docs/audits/phase-10-audit.md) |
 | Phase 11 | School Visits, 2-Visit Cap, Exception Authority & Follow-Up Actions | FR-043–FR-049, AC-17, Sec. 9, Phase 0 #16 | 2026-12-09 | PASS (Cleared for Phase 12) | [phase-11-audit.md](docs/audits/phase-11-audit.md) |
+| Phase 12 | Curriculum Cascading Sessions, Recipients & Duplicate Flagging | FR-050–FR-058, AC-17, Sec. 9, Phase 0 #15 | 2026-12-09 | PASS (Cleared for Phase 13) | [phase-12-audit.md](docs/audits/phase-12-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---

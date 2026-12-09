@@ -1,0 +1,143 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">
+    <a href="/cascading">&larr; Back to Cascading Sessions</a> · SESSION #<%= session.id %>
+  </p>
+  <h1><%= session.conducting_teacher_name %> — <%= session.session_date %></h1>
+  <p class="muted">
+    <strong><%= session.county_code %> — <%= session.county_name %></strong> ·
+    School (Snapshot): <strong><%= session.school_name_snapshot %></strong> (<%= session.school_category_name_snapshot %>) ·
+    Named Recipients: <strong><%= session.named_recipient_count %></strong> / Reported: <strong><%= session.reported_participant_count %></strong>
+  </p>
+
+  <div class="pill-list">
+    <span class="badge <%= session.status === 'active' ? 'badge-success' : 'badge-muted' %>">Status: <%= session.status %></span>
+    <% if (session.duplicate_flag_reason) { %>
+      <span class="badge badge-info">Same-Day Duplicate Flag: "<%= session.duplicate_flag_reason %>"</span>
+    <% } %>
+  </div>
+
+  <div id="cascading-detail-feedback" class="alert hidden" role="status"></div>
+
+  <% if (canWrite) { %>
+    <form id="update-cascading-form" class="grid-form" data-session-id="<%= session.id %>" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="detail_topics">Topics Covered</label>
+        <input id="detail_topics" name="topics_covered" value="<%= session.topics_covered %>" required maxlength="500">
+      </div>
+      <div>
+        <label for="detail_reported_count">Reported Participant Count</label>
+        <input id="detail_reported_count" name="reported_participant_count" type="number" min="0" value="<%= session.reported_participant_count %>">
+      </div>
+      <div>
+        <label for="detail_status">Session Status</label>
+        <select id="detail_status" name="status">
+          <option value="active" <%= session.status === 'active' ? 'selected' : '' %>>Active</option>
+          <option value="cancelled" <%= session.status === 'cancelled' ? 'selected' : '' %>>Cancelled</option>
+        </select>
+      </div>
+      <div>
+        <label for="detail_notes">Notes</label>
+        <input id="detail_notes" name="notes" value="<%= session.notes || '' %>">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Session</button>
+      </div>
+    </form>
+  <% } else { %>
+    <p><strong>Topics Covered:</strong> <%= session.topics_covered %></p>
+    <p><strong>Notes:</strong> <%= session.notes || '—' %></p>
+  <% } %>
+</section>
+
+<% if (canWrite && session.status === 'active') { %>
+  <section class="card reveal">
+    <p class="eyebrow">Named Peer Recipients (FR-052–FR-054)</p>
+    <h2>Add Cascading Recipients</h2>
+    <% if (session.available_recipients.length === 0) { %>
+      <p class="muted">No additional eligible county teachers available to add.</p>
+    <% } else { %>
+      <form id="add-recipients-form" data-session-id="<%= session.id %>" data-csrf="<%= csrfToken %>">
+        <div class="checkbox-grid">
+          <% for (const t of session.available_recipients) { %>
+            <label class="checkbox-card">
+              <input type="checkbox" name="recipient_teacher_ids" value="<%= t.id %>">
+              <span>
+                <strong><%= t.full_name %></strong>
+                <div class="muted"><%= t.school_name %><%= t.tsc_number ? ' · ' + t.tsc_number : '' %></div>
+              </span>
+            </label>
+          <% } %>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Add Selected Recipients</button>
+        </div>
+      </form>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="card reveal">
+  <p class="eyebrow">Historical Snapshot Roster</p>
+  <h2>Recorded Recipients (<%= session.participants.length %>)</h2>
+  <div class="table-wrap">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Recipient Teacher</th>
+          <th>TSC Number</th>
+          <th>School (Snapshot)</th>
+          <th>Category (Snapshot)</th>
+          <th>Repeat Reach Flag</th>
+          <% if (canWrite) { %>
+            <th>Action</th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (session.participants.length === 0) { %>
+          <tr>
+            <td colspan="<%= canWrite ? 6 : 5 %>" class="muted">No named recipients added yet.</td>
+          </tr>
+        <% } %>
+        <% for (const p of session.participants) { %>
+          <tr>
+            <td data-label="Recipient Teacher"><strong><%= p.recipient_name %></strong></td>
+            <td data-label="TSC Number"><%= p.recipient_tsc || '—' %></td>
+            <td data-label="School (Snapshot)">
+              <strong><%= p.school_name_snapshot %></strong>
+              <% if (Number(p.current_school_id) !== Number(p.school_id_snapshot)) { %>
+                <div class="muted">Current school: <%= p.current_school_name %></div>
+              <% } %>
+            </td>
+            <td data-label="Category (Snapshot)">
+              <span class="badge badge-info"><%= p.school_category_name_snapshot %></span>
+            </td>
+            <td data-label="Repeat Reach Flag">
+              <% if (Number(p.other_sessions_count) > 0) { %>
+                <span class="badge badge-info">Also in <%= p.other_sessions_count %> other session(s)</span>
+              <% } else { %>
+                <span class="badge badge-success">Unique reach</span>
+              <% } %>
+            </td>
+            <% if (canWrite) { %>
+              <td data-label="Action">
+                <button
+                  type="button"
+                  class="btn btn-secondary js-remove-recipient"
+                  data-session-id="<%= session.id %>"
+                  data-participant-id="<%= p.id %>"
+                  data-csrf="<%= csrfToken %>">
+                  Remove
+                </button>
+              </td>
+            <% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/cascading-detail.js" defer></script>
+<%- include('partials/footer') %>

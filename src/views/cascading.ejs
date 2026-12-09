@@ -1,0 +1,143 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">Peer-to-Peer Reach &amp; Anti-Double-Counting (FR-050–FR-058)</p>
+  <h1>Curriculum Cascading Sessions</h1>
+  <p class="muted">
+    Record school-level cascading sessions led by trained teachers and track unique peer recipient reach. Historical school and category snapshots are preserved, and same-day duplicate sessions are flagged for review.
+  </p>
+
+  <div class="kpi-grid">
+    <article class="kpi-card">
+      <div class="kpi-label">Active Sessions</div>
+      <div class="kpi-value"><%= summary.active_sessions %></div>
+      <p class="muted">Filtered scope</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Unique Named Recipients</div>
+      <div class="kpi-value"><%= summary.distinct_recipients_reached %></div>
+      <p class="muted">De-duplicated across sessions</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Total Reported Count</div>
+      <div class="kpi-value"><%= summary.total_reported_count %></div>
+      <p class="muted">Session-level headcount</p>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-label">Duplicate-Flagged</div>
+      <div class="kpi-value"><%= summary.flagged_sessions %></div>
+      <p class="muted">Same-day sessions w/ rationale</p>
+    </article>
+  </div>
+
+  <div id="cascading-feedback" class="alert hidden" role="status"></div>
+  <div id="cascading-duplicate-panel" class="alert alert-warning hidden" role="status"></div>
+
+  <% if (canWrite) { %>
+    <form id="create-cascading-form" class="grid-form" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="conducting_teacher_id">Conducting Teacher</label>
+        <select id="conducting_teacher_id" name="conducting_teacher_id" required>
+          <% if (conductingTeachers.length === 0) { %>
+            <option value="">Register teachers first</option>
+          <% } %>
+          <% for (const t of conductingTeachers) { %>
+            <option value="<%= t.id %>"><%= t.county_code %> — <%= t.full_name %> (<%= t.school_name %>)</option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="session_date">Session Date</label>
+        <input id="session_date" name="session_date" type="date" value="<%= todayIso %>" required>
+      </div>
+      <div>
+        <label for="topics_covered">Topics Covered</label>
+        <input id="topics_covered" name="topics_covered" placeholder="e.g. Scratch programming & lesson plans" required maxlength="500">
+      </div>
+      <div>
+        <label for="reported_participant_count">Reported Participant Count</label>
+        <input id="reported_participant_count" name="reported_participant_count" type="number" min="0" value="0">
+      </div>
+      <div>
+        <label for="cascading_notes">Notes (optional)</label>
+        <input id="cascading_notes" name="notes" placeholder="Session observations">
+      </div>
+      <div>
+        <label for="duplicate_flag_reason">Duplicate Flag Rationale (only if confirming same-day session)</label>
+        <input id="duplicate_flag_reason" name="duplicate_flag_reason" placeholder="e.g. Afternoon stream for Grade 8 staff" maxlength="300">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" <%= conductingTeachers.length === 0 ? 'disabled' : '' %>>Record Session</button>
+      </div>
+    </form>
+  <% } %>
+
+  <form method="GET" action="/cascading" class="inline-filter">
+    <input type="text" name="search" value="<%= filters.search %>" placeholder="Search teacher, school, topics...">
+    <select name="county_id" class="compact-input" aria-label="Filter by county">
+      <option value="">All Accessible Counties</option>
+      <% for (const c of counties) { %>
+        <option value="<%= c.id %>" <%= String(filters.county_id) === String(c.id) ? 'selected' : '' %>>
+          <%= c.code %> — <%= c.name %>
+        </option>
+      <% } %>
+    </select>
+    <select name="flaggedOnly" class="compact-input" aria-label="Filter flagged sessions">
+      <option value="">All Sessions</option>
+      <option value="1" <%= filters.flaggedOnly === '1' ? 'selected' : '' %>>Duplicate-Flagged Only</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/cascading" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <p class="muted">Showing <strong><%= sessions.length %></strong> of <strong><%= meta.total %></strong> cascading session(s).</p>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Date &amp; County</th>
+          <th>Conducting Teacher &amp; School (Snapshot)</th>
+          <th>Topics Covered</th>
+          <th>Recipients (Named / Reported)</th>
+          <th>Flag / Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (sessions.length === 0) { %>
+          <tr>
+            <td colspan="6" class="muted">No cascading sessions recorded yet.</td>
+          </tr>
+        <% } %>
+        <% for (const s of sessions) { %>
+          <tr>
+            <td data-label="Date &amp; County">
+              <strong><%= s.session_date %></strong>
+              <div class="muted"><%= s.county_code %> — <%= s.county_name %></div>
+            </td>
+            <td data-label="Conducting Teacher">
+              <strong><%= s.conducting_teacher_name %></strong>
+              <div class="muted"><%= s.school_name_snapshot %> (<%= s.school_category_name_snapshot %>)</div>
+            </td>
+            <td data-label="Topics Covered"><%= s.topics_covered %></td>
+            <td data-label="Recipients">
+              <strong><%= s.named_recipient_count %></strong> named / <%= s.reported_participant_count %> reported
+            </td>
+            <td data-label="Flag / Status">
+              <span class="badge <%= s.status === 'active' ? 'badge-success' : 'badge-muted' %>"><%= s.status %></span>
+              <% if (s.duplicate_flag_reason) { %>
+                <div><span class="badge badge-info">Flagged: <%= s.duplicate_flag_reason %></span></div>
+              <% } %>
+            </td>
+            <td data-label="Action">
+              <a href="/cascading/<%= s.id %>" class="btn btn-primary">Manage</a>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/cascading.js" defer></script>
+<%- include('partials/footer') %>
