@@ -9,9 +9,9 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 14** — Private Supporting Evidence Uploads & Authorized Downloads (PASS (Cleared for Phase 15))
-- **Completed Phases:** 15 audited phase(s) (`Phase 0` through `Phase 14`)
-- **Next Cleared Phase:** Phase 15 — Official Approved vs. Provisional Dashboards & Chart.js Visualizations (`Sec. 8`, `FR-064`, `FR-072`)
+- **Latest Completed Phase:** **Phase 15** — Official Approved vs. Provisional Dashboards & Chart.js Analytics (PASS (Cleared for Phase 16))
+- **Completed Phases:** 16 audited phase(s) (`Phase 0` through `Phase 15`)
+- **Next Cleared Phase:** Phase 16 — In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI (`FR-068`–`FR-071`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -141,6 +141,7 @@ Change this password immediately after first login.
 - [`012_curriculum_cascading.sql`](database/migrations/012_curriculum_cascading.sql)
 - [`013_reports_workflow.sql`](database/migrations/013_reports_workflow.sql)
 - [`014_evidence_documents.sql`](database/migrations/014_evidence_documents.sql)
+- [`015_notifications.sql`](database/migrations/015_notifications.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)
@@ -230,10 +231,12 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `auth` | `auth.pages.js`, `auth.routes.js`, `auth.service.js` |
 | `cascading` | `cascading.routes.js`, `cascading.service.js` |
 | `counties` | `counties.routes.js`, `counties.service.js` |
+| `dashboard` | `dashboard.routes.js`, `dashboard.service.js` |
 | `eligibility` | `eligibility.routes.js`, `eligibility.service.js` |
 | `evidence` | `evidence.routes.js`, `evidence.service.js` |
 | `imports` | `imports.routes.js`, `imports.service.js` |
 | `logistics` | `logistics.routes.js`, `logistics.service.js` |
+| `notifications` | `notifications.routes.js`, `notifications.service.js` |
 | `reports` | `reports.routes.js`, `reports.service.js` |
 | `schools` | `schools.routes.js`, `schools.service.js` |
 | `settings` | `settings.routes.js`, `settings.service.js` |
@@ -264,6 +267,8 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `MOUNT` | `/api/v1/cascading` |
 | `MOUNT` | `/api/v1/reports` |
 | `MOUNT` | `/api/v1/evidence` |
+| `MOUNT` | `/api/v1/dashboard` |
+| `MOUNT` | `/api/v1/notifications` |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -281,6 +286,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `npm run seed` | `node database/seed.js` |
 | `npm run readme:update` | `node scripts/update-readme.js` |
 | `npm run readme:check` | `node scripts/update-readme.js --check` |
+| `npm run reminders:run` | `node scripts/send-reminders.js` |
 | `npm run hooks:install` | `node scripts/setup-hooks.js` |
 | `npm run prepare` | `node scripts/setup-hooks.js` |
 | `npm run test` | `node --test tests/*.test.js` |
@@ -292,6 +298,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase12.cascading.test.js`](tests/phase12.cascading.test.js)
 - [`phase13.reports.test.js`](tests/phase13.reports.test.js)
 - [`phase14.evidence.test.js`](tests/phase14.evidence.test.js)
+- [`phase15.dashboard.test.js`](tests/phase15.dashboard.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -328,6 +335,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 12 | Curriculum Cascading Sessions, Recipients & Duplicate Flagging | FR-050–FR-058, AC-17, Sec. 9, Phase 0 #15 | 2026-12-09 | PASS (Cleared for Phase 13) | [phase-12-audit.md](docs/audits/phase-12-audit.md) |
 | Phase 13 | Reports Submission, Versioning, Approval Workflow & Locking | FR-059–FR-065, AC-17, Sec. 9, Phase 0 #5, #6, #14 | 2026-12-09 | PASS (Cleared for Phase 14) | [phase-13-audit.md](docs/audits/phase-13-audit.md) |
 | Phase 14 | Private Supporting Evidence Uploads & Authorized Downloads | FR-066–FR-067, AC-17, Sec. 9, Sec. 18 #9 | 2026-12-09 | PASS (Cleared for Phase 15) | [phase-14-audit.md](docs/audits/phase-14-audit.md) |
+| Phase 15 | Official Approved vs. Provisional Dashboards & Chart.js Analytics | Sec. 8, FR-064, FR-072, AC-17, Phase 0 #4, #14, #15 | 2026-12-09 | PASS (Cleared for Phase 16) | [phase-15-audit.md](docs/audits/phase-15-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---

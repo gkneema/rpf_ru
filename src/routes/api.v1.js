@@ -19,6 +19,8 @@ const visitsRoutes = require('../modules/visits/visits.routes');
 const cascadingRoutes = require('../modules/cascading/cascading.routes');
 const reportsRoutes = require('../modules/reports/reports.routes');
 const evidenceRoutes = require('../modules/evidence/evidence.routes');
+const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
+const notificationsRoutes = require('../modules/notifications/notifications.routes');
 
 const router = express.Router();
 
@@ -60,5 +62,7 @@ router.use('/visits', visitsRoutes);
 router.use('/cascading', cascadingRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/evidence', evidenceRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/notifications', notificationsRoutes);
 
 module.exports = router;

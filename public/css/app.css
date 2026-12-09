@@ -227,6 +227,23 @@ body {
   margin: 1.25rem 0;
 }
 
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+  margin: 1.25rem 0;
+}
+
+.chart-card {
+  margin-bottom: 0;
+}
+
+.chart-wrap {
+  position: relative;
+  height: 260px;
+  width: 100%;
+}
+
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border);

@@ -11,6 +11,8 @@ const usersService = require('../users/users.service');
 const countiesService = require('../counties/counties.service');
 const schoolsService = require('../schools/schools.service');
 const teachersService = require('../teachers/teachers.service');
+const settingsService = require('../settings/settings.service');
+const dashboardService = require('../dashboard/dashboard.service');
 const { listAuditLogs, recordAudit } = require('../audit/audit.service');
 
 const router = express.Router();
@@ -81,18 +83,38 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const allowedCountyIds = getAllowedCountyIds(req.user);
-    const [userStats, auditStats, counties, targetStats, schoolsRes, teachersRes] = await Promise.all([
-      query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
-      query('SELECT COUNT(*) AS total_events FROM audit_logs'),
-      countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
-      query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1'),
-      schoolsService.listSchools({ queryParams: { limit: 1 }, allowedCountyIds }),
-      teachersService.listTeachers({ queryParams: { limit: 1 }, allowedCountyIds })
-    ]);
+    const canOfficial = req.user.permissions.has('dashboard:view');
+    const canProvisional = req.user.permissions.has('dashboard:view_provisional');
+    const defaultMode = canOfficial ? 'official' : 'provisional';
+
+    const [userStats, auditStats, counties, categories, targetStats, schoolsRes, teachersRes, analytics] =
+      await Promise.all([
+        query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
+        query('SELECT COUNT(*) AS total_events FROM audit_logs'),
+        countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
+        settingsService.listSchoolCategories({ includeInactive: false }),
+        query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1'),
+        schoolsService.listSchools({ queryParams: { limit: 1 }, allowedCountyIds }),
+        teachersService.listTeachers({ queryParams: { limit: 1 }, allowedCountyIds }),
+        canOfficial || canProvisional
+          ? dashboardService.getDashboardSummary({
+              queryParams: { mode: defaultMode },
+              user: req.user,
+              allowedCountyIds
+            })
+          : Promise.resolve(null)
+      ]);
+
     return res.render('dashboard', {
       title: 'Dashboard · RU RPF',
       timezone: config.timezone,
       nowNairobi: formatNairobi(new Date()),
+      counties,
+      categories,
+      analytics,
+      canOfficial,
+      canProvisional,
+      defaultMode,
       stats: {
         activeUsers: Number(userStats[0]?.active_users || 0),
         totalUsers: Number(userStats[0]?.total_users || 0),

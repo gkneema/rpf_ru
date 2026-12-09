@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <section class="card reveal">
-  <p class="eyebrow">Authenticated Workspace</p>
+  <p class="eyebrow">Authenticated Workspace · Grant M&amp;E Dashboard (Sec. 8)</p>
   <h1>Welcome, <%= currentUser.fullName %></h1>
   <p class="muted">
     Scope: <strong><%= currentUser.isGlobalScope ? 'All Counties (Global)' : 'Assigned County/Event Scope' %></strong>
@@ -11,35 +11,107 @@
     <% for (const roleName of currentUser.roleNames) { %>
       <span class="badge badge-info"><%= roleName %></span>
     <% } %>
+    <span id="dashboard-mode-badge" class="badge <%= defaultMode === 'official' ? 'badge-success' : 'badge-info' %>">
+      <%= defaultMode === 'official' ? 'Official Approved Metrics Only' : 'Provisional Operational Metrics' %>
+    </span>
   </div>
+
+  <% if (analytics) { %>
+    <form id="dashboard-filter-form" class="inline-filter" data-default-mode="<%= defaultMode %>">
+      <select id="dash_mode" name="mode" class="compact-input" aria-label="Dashboard metric mode">
+        <% if (canOfficial) { %>
+          <option value="official" <%= defaultMode === 'official' ? 'selected' : '' %>>Official Approved (FR-064)</option>
+        <% } %>
+        <% if (canProvisional) { %>
+          <option value="provisional" <%= defaultMode === 'provisional' ? 'selected' : '' %>>Provisional Operational</option>
+        <% } %>
+      </select>
+      <select id="dash_county_id" name="county_id" class="compact-input" aria-label="Filter by county">
+        <option value="">All Accessible Counties</option>
+        <% for (const c of counties) { %>
+          <option value="<%= c.id %>"><%= c.code %> — <%= c.name %></option>
+        <% } %>
+      </select>
+      <select id="dash_category_id" name="school_category_id" class="compact-input" aria-label="Filter by school category">
+        <option value="">All School Categories</option>
+        <% for (const cat of categories) { %>
+          <option value="<%= cat.id %>"><%= cat.name %></option>
+        <% } %>
+      </select>
+      <button type="submit" class="btn btn-primary">Apply Filters</button>
+    </form>
+  <% } %>
 </section>
+
+<% if (analytics) { %>
+  <section id="grant-kpi-grid" class="kpi-grid">
+    <% for (const ind of analytics.indicators) { %>
+      <article class="kpi-card reveal" data-indicator-code="<%= ind.code %>">
+        <div class="kpi-label"><%= ind.label %></div>
+        <div class="kpi-value js-ind-actual" data-count-to="<%= ind.actual %>"><%= ind.actual %></div>
+        <div class="progress-track">
+          <div class="progress-fill js-ind-bar" data-progress-pct="<%= ind.attainment_pct !== null ? Math.min(100, Math.round(ind.attainment_pct)) : 0 %>"></div>
+        </div>
+        <p class="muted js-ind-meta">
+          Target: <strong><%= ind.target_value !== null ? ind.target_value : 'Unconfirmed' %></strong> ·
+          Attainment: <strong><%= ind.attainment_label %></strong>
+        </p>
+      </article>
+    <% } %>
+  </section>
+
+  <section class="chart-grid">
+    <article class="card chart-card reveal">
+      <p class="eyebrow">Indicator Attainment</p>
+      <h2>Actuals vs. Project Targets</h2>
+      <div class="chart-wrap">
+        <canvas id="chart-indicators" aria-label="Actuals versus targets bar chart"></canvas>
+      </div>
+    </article>
+
+    <article class="card chart-card reveal reveal-delay-1">
+      <p class="eyebrow">Geographic Distribution</p>
+      <h2>County Implementation Comparison</h2>
+      <div class="chart-wrap">
+        <canvas id="chart-counties" aria-label="County implementation comparison chart"></canvas>
+      </div>
+    </article>
+
+    <article class="card chart-card reveal reveal-delay-2">
+      <p class="eyebrow">Historical Category Snapshots</p>
+      <h2>Reach by School Category</h2>
+      <div class="chart-wrap">
+        <canvas id="chart-categories" aria-label="Reach by school category doughnut chart"></canvas>
+      </div>
+    </article>
+
+    <article class="card chart-card reveal reveal-delay-3">
+      <p class="eyebrow">Approval Governance</p>
+      <h2>Report Workflow Pipeline</h2>
+      <div class="chart-wrap">
+        <canvas id="chart-pipeline" aria-label="Report workflow pipeline chart"></canvas>
+      </div>
+    </article>
+  </section>
+<% } %>
 
 <section class="kpi-grid">
   <article class="kpi-card reveal">
     <div class="kpi-label">Active System Users</div>
     <div class="kpi-value" data-count-to="<%= stats.activeUsers %>"><%= stats.activeUsers %></div>
-    <div class="progress-track">
-      <div class="progress-fill" data-progress-pct="<%= stats.totalUsers > 0 ? Math.round((stats.activeUsers / stats.totalUsers) * 100) : 0 %>"></div>
-    </div>
     <p class="muted">of <%= stats.totalUsers %> total accounts</p>
   </article>
 
   <article class="kpi-card reveal reveal-delay-1">
     <div class="kpi-label">Active Counties</div>
     <div class="kpi-value" data-count-to="<%= stats.activeCounties %>"><%= stats.activeCounties %></div>
-    <div class="progress-track">
-      <div class="progress-fill" data-progress-pct="<%= stats.activeCounties > 0 ? Math.round((stats.assignedCounties / stats.activeCounties) * 100) : 0 %>"></div>
-    </div>
     <p class="muted"><%= stats.assignedCounties %> assigned to Master Trainers</p>
   </article>
 
   <article class="kpi-card reveal reveal-delay-2">
-    <div class="kpi-label">Registered Teachers</div>
+    <div class="kpi-label">Master Registers</div>
     <div class="kpi-value" data-count-to="<%= stats.activeTeachers %>"><%= stats.activeTeachers %></div>
-    <div class="progress-track">
-      <div class="progress-fill" data-progress-pct="100"></div>
-    </div>
-    <p class="muted">across <%= stats.activeSchools %> active schools · <%= stats.activeTargets %> targets</p>
+    <p class="muted">teachers across <%= stats.activeSchools %> active schools</p>
   </article>
 
   <article class="kpi-card reveal reveal-delay-3">
@@ -47,21 +119,18 @@
     <div class="ring-chart-wrap">
       <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="ring-bg" cx="50" cy="50" r="40"></circle>
-        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="83" data-ring-circ="251.2"></circle>
+        <circle class="ring-fg" cx="50" cy="50" r="40" data-ring-pct="92" data-ring-circ="251.2"></circle>
       </svg>
       <div>
-        <div class="kpi-value" data-count-to="83" data-count-suffix="%">83%</div>
-        <p class="muted">Private Evidence Storage Active</p>
+        <div class="kpi-value" data-count-to="92" data-count-suffix="%">92%</div>
+        <p class="muted">Notifications &amp; Cron Reminders Active</p>
       </div>
     </div>
   </article>
 </section>
 
-<section class="card reveal">
-  <p class="eyebrow">Module Roadmap</p>
-  <h2>Upcoming Operational &amp; Analytics Modules</h2>
-  <p class="muted">
-    Official vs. provisional Chart.js dashboards, notifications &amp; cron reminders, Excel/CSV &amp; PDF exports, and final end-to-end UAT hardening will appear across Phases 15–18.
-  </p>
-</section>
+<% if (analytics) { %>
+  <script src="/public/vendor/chart.umd.min.js" defer></script>
+  <script src="/public/js/dashboard-charts.js" defer></script>
+<% } %>
 <%- include('partials/footer') %>

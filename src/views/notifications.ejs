@@ -1,0 +1,71 @@
+<%- include('partials/header') %>
+<section class="card reveal">
+  <p class="eyebrow">In-App Alerts &amp; Automated Reminders (FR-068–FR-071)</p>
+  <h1>Notifications</h1>
+  <p class="muted">
+    Strict owner-only inbox showing workflow alerts, report review updates, and overdue follow-up reminders.
+    Unread alerts: <strong id="unread-count-label"><%= unreadCount %></strong>.
+  </p>
+
+  <div id="notifications-feedback" class="alert hidden" role="status"></div>
+
+  <div class="inline-filter">
+    <a href="/notifications" class="btn <%= !unreadOnly ? 'btn-primary' : 'btn-secondary' %>">All (<%= meta.total %>)</a>
+    <a href="/notifications?unreadOnly=1" class="btn <%= unreadOnly ? 'btn-primary' : 'btn-secondary' %>">Unread Only (<%= unreadCount %>)</a>
+    <button id="btn-mark-all-read" type="button" class="btn btn-secondary" <%= unreadCount === 0 ? 'disabled' : '' %>>
+      Mark All Read
+    </button>
+    <% if (canRunReminders) { %>
+      <button id="btn-run-reminders" type="button" class="btn btn-primary">Run Overdue Reminders Now</button>
+    <% } %>
+  </div>
+
+  <div class="table-wrap reveal reveal-delay-1">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th>Notification</th>
+          <th>Type</th>
+          <th>Received (EAT)</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (notifications.length === 0) { %>
+          <tr>
+            <td colspan="5" class="muted">No notifications to display.</td>
+          </tr>
+        <% } %>
+        <% for (const n of notifications) { %>
+          <tr data-notification-id="<%= n.id %>">
+            <td data-label="Status">
+              <% if (n.is_read) { %>
+                <span class="badge badge-info">Read</span>
+              <% } else { %>
+                <span class="badge badge-warning">Unread</span>
+              <% } %>
+            </td>
+            <td data-label="Notification">
+              <strong><%= n.title %></strong>
+              <div class="muted"><%= n.message %></div>
+            </td>
+            <td data-label="Type"><code><%= n.notification_type %></code></td>
+            <td data-label="Received (EAT)"><%= formatNairobi(n.created_at) %></td>
+            <td data-label="Actions">
+              <% if (n.link_url) { %>
+                <a href="<%= n.link_url %>" class="btn btn-secondary">Open</a>
+              <% } %>
+              <% if (!n.is_read) { %>
+                <button type="button" class="btn btn-primary js-mark-read" data-id="<%= n.id %>">Mark Read</button>
+              <% } %>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="/public/js/notifications.js" defer></script>
+<%- include('partials/footer') %>

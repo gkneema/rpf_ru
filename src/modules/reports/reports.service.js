@@ -5,6 +5,7 @@ const { parsePositiveInt } = require('../../middleware/validate');
 const { normalizeOptionalText } = require('../../utils/normalize');
 const settingsService = require('../settings/settings.service');
 const { recordAudit } = require('../audit/audit.service');
+const { createNotification, notifyUsersWithPermission } = require('../notifications/notifications.service');
 
 const VALID_REPORT_TYPES = new Set(['initial_training', 'review_training', 'school_visit', 'cascading']);
 const VALID_REPORT_STATUSES = new Set([
@@ -561,6 +562,16 @@ async function submitReport({ reportId, user, allowedCountyIds = null, ipAddress
       conn
     });
 
+    await notifyUsersWithPermission({
+      permissionCode: 'reports:approve',
+      excludeUserId: user.id,
+      notificationType: nextStatus === 'Resubmitted' ? 'report.resubmitted' : 'report.submitted',
+      title: `Report ${nextStatus === 'Resubmitted' ? 'Resubmitted' : 'Submitted'}: ${current.title}`,
+      message: `Report #${reportId} (v${nextVersion}) is ready for supervisor approval review.`,
+      linkUrl: `/reports/${reportId}`,
+      conn
+    });
+
     return {
       id: Number(reportId),
       status: nextStatus,
@@ -576,7 +587,7 @@ async function approveReport({ reportId, data = {}, user, ipAddress }) {
 
   return withTransaction(async (conn) => {
     const [rows] = await conn.execute(
-      'SELECT id, status, current_version FROM reports WHERE id = ? LIMIT 1 FOR UPDATE',
+      'SELECT id, title, owner_user_id, status, current_version FROM reports WHERE id = ? LIMIT 1 FOR UPDATE',
       [reportId]
     );
     const current = rows[0];
@@ -611,6 +622,17 @@ async function approveReport({ reportId, data = {}, user, ipAddress }) {
       conn
     });
 
+    if (Number(current.owner_user_id) !== Number(user.id)) {
+      await createNotification({
+        userId: Number(current.owner_user_id),
+        notificationType: 'report.approved',
+        title: `Report Approved: ${current.title}`,
+        message: comments ? `Approved & locked. Remarks: ${comments}` : `Report #${reportId} (v${current.current_version}) has been approved and locked.`,
+        linkUrl: `/reports/${reportId}`,
+        conn
+      });
+    }
+
     return {
       id: Number(reportId),
       status: 'Approved',
@@ -629,7 +651,7 @@ async function returnReportForCorrection({ reportId, data = {}, user, ipAddress 
 
   return withTransaction(async (conn) => {
     const [rows] = await conn.execute(
-      'SELECT id, status, current_version FROM reports WHERE id = ? LIMIT 1 FOR UPDATE',
+      'SELECT id, title, owner_user_id, status, current_version FROM reports WHERE id = ? LIMIT 1 FOR UPDATE',
       [reportId]
     );
     const current = rows[0];
@@ -662,6 +684,17 @@ async function returnReportForCorrection({ reportId, data = {}, user, ipAddress 
       conn
     });
 
+    if (Number(current.owner_user_id) !== Number(user.id)) {
+      await createNotification({
+        userId: Number(current.owner_user_id),
+        notificationType: 'report.returned',
+        title: `Correction Required: ${current.title}`,
+        message: `Report #${reportId} was returned for correction: ${comments}`,
+        linkUrl: `/reports/${reportId}`,
+        conn
+      });
+    }
+
     return {
       id: Number(reportId),
       status: 'Correction Required',
@@ -679,7 +712,7 @@ async function reopenApprovedReport({ reportId, data = {}, user, ipAddress }) {
 
   return withTransaction(async (conn) => {
     const [rows] = await conn.execute(
-      'SELECT id, status, current_version FROM reports WHERE id = ? LIMIT 1 FOR UPDATE',
+      'SELECT id, title, owner_user_id, status, current_version FROM reports WHERE id = ? LIMIT 1 FOR UPDATE',
       [reportId]
     );
     const current = rows[0];
@@ -713,6 +746,17 @@ async function reopenApprovedReport({ reportId, data = {}, user, ipAddress }) {
       ipAddress,
       conn
     });
+
+    if (Number(current.owner_user_id) !== Number(user.id)) {
+      await createNotification({
+        userId: Number(current.owner_user_id),
+        notificationType: 'report.reopened',
+        title: `Report Reopened: ${current.title}`,
+        message: `Approved report #${reportId} was reopened for amendment: ${comments}`,
+        linkUrl: `/reports/${reportId}`,
+        conn
+      });
+    }
 
     return {
       id: Number(reportId),

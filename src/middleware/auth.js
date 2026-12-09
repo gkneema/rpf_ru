@@ -8,6 +8,7 @@ const { AppError } = require('../utils/apiResponse');
 async function attachAuthContext(req, res, next) {
   res.locals.currentUser = null;
   res.locals.userPermissions = new Set();
+  res.locals.unreadNotifications = 0;
 
   const userId = req.session?.userId;
   if (!userId) return next();
@@ -29,13 +30,18 @@ async function attachAuthContext(req, res, next) {
       return next();
     }
 
-    const roleRows = await query(
-      `SELECT ur.role_id, r.code AS role_code, r.name AS role_name, ur.county_id, ur.event_id
-       FROM user_roles ur
-       INNER JOIN roles r ON r.id = ur.role_id
-       WHERE ur.user_id = ? AND ur.is_active = 1`,
-      [user.id]
-    );
+    const [roleRows, unreadRows] = await Promise.all([
+      query(
+        `SELECT ur.role_id, r.code AS role_code, r.name AS role_name, ur.county_id, ur.event_id
+         FROM user_roles ur
+         INNER JOIN roles r ON r.id = ur.role_id
+         WHERE ur.user_id = ? AND ur.is_active = 1`,
+        [user.id]
+      ),
+      query('SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND is_read = 0', [user.id]).catch(
+        () => [{ cnt: 0 }]
+      )
+    ]);
 
     const roleIds = [...new Set(roleRows.map((r) => r.role_id))];
     const permissions = new Set();
@@ -76,6 +82,7 @@ async function attachAuthContext(req, res, next) {
 
     res.locals.currentUser = req.user;
     res.locals.userPermissions = permissions;
+    res.locals.unreadNotifications = Number(unreadRows[0]?.cnt || 0);
     return next();
   } catch (err) {
     return next(err);

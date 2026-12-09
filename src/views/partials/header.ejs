@@ -49,6 +49,7 @@
             <% if (userPermissions.has('reports:view') || userPermissions.has('reports:submit') || userPermissions.has('reports:approve')) { %>
               <a href="/reports">Reports</a>
             <% } %>
+            <a href="/notifications">Alerts<% if (unreadNotifications > 0) { %> (<%= unreadNotifications %>)<% } %></a>
             <% if (userPermissions.has('counties:view') || userPermissions.has('counties:manage')) { %>
               <a href="/admin/counties">Counties</a>
             <% } %>

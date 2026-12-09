@@ -19,6 +19,7 @@ const trainingPages = require('./routes/training.pages');
 const visitsPages = require('./routes/visits.pages');
 const cascadingPages = require('./routes/cascading.pages');
 const reportsPages = require('./routes/reports.pages');
+const notificationsPages = require('./routes/notifications.pages');
 const apiV1Router = require('./routes/api.v1');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -67,6 +68,9 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
       maxAge: config.isProduction ? '7d' : '1h'
     })
   );
+  app.get('/public/vendor/chart.umd.min.js', (_req, res) => {
+    res.sendFile(path.join(__dirname, '..', 'node_modules', 'chart.js', 'dist', 'chart.umd.min.js'));
+  });
 
   const sessionStore = new MySQLSessionStore({ ttlMs: config.session.maxAgeMs });
   if (enableSessionCleanup) {
@@ -114,6 +118,7 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
   app.use('/', visitsPages);
   app.use('/', cascadingPages);
   app.use('/', reportsPages);
+  app.use('/', notificationsPages);
   app.use('/api/v1', apiV1Router);
 
   app.use(notFoundHandler);
