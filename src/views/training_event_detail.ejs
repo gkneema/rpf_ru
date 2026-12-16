@@ -189,7 +189,7 @@
     <p class="eyebrow">Bulk Roster Upload (.xlsx / .csv)</p>
     <h2>Import Invited Teachers from Excel</h2>
     <p class="muted">
-      Upload an Excel (<code>.xlsx</code>) or CSV file of invited teachers for this county event. Existing teachers match by <strong>TSC Number</strong>, <strong>Email</strong>, or <strong>Full Name + School</strong>; new teachers are registered under matching active county schools and invited automatically.
+      Use the standard columns: <code>S/No</code>, <code>Name</code>, <code>Tsc No</code>, <code>Telephone No.</code>, <code>Email Address</code>, <code>School Name</code>, <code>County</code>, <code>School Sub County</code>, <code>School Code</code>, <code>School Phase (Primary/Junior)</code>, <code>Special School (Yes/No)</code>, <code>Subjects (Subjects taught by the teacher)</code>, and <code>Type of special School (e.g. Visually Impaired)</code>. Existing teachers match automatically; missing county schools and teachers are created and invited cleanly.
     </p>
     <div class="pill-list">
       <a href="/api/v1/training-events/<%= event.id %>/invitations/import-template?format=xlsx" class="btn btn-secondary">Download Excel Template (.xlsx)</a>
@@ -211,6 +211,7 @@
         <button type="submit" class="btn btn-primary">Upload Invited Teachers</button>
       </div>
     </form>
+    <div id="import-invitations-feedback" class="alert hidden" role="status"></div>
     <div id="import-invitations-result" class="hidden"></div>
   </section>
 <% } %>

@@ -174,7 +174,7 @@
           if (entry.isIntersecting) {
             entry.target.classList.add('is-visible');
             animateVisualsInside(entry.target);
-          } else {
+          } else if (entry.target.offsetHeight < window.innerHeight * 1.5) {
             entry.target.classList.remove('is-visible');
             entry.target.querySelectorAll('[data-count-to]').forEach((c) => {
               delete c.dataset.counted;
@@ -185,10 +185,17 @@
           }
         });
       },
-      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+      { threshold: 0, rootMargin: '0px 0px -8px 0px' }
     );
 
-    revealNodes.forEach((node) => observer.observe(node));
+    revealNodes.forEach((node) => {
+      const rect = node.getBoundingClientRect();
+      if (rect.top < window.innerHeight && rect.bottom > 0) {
+        node.classList.add('is-visible');
+        animateVisualsInside(node);
+      }
+      observer.observe(node);
+    });
   } else {
     revealNodes.forEach((node) => {
       node.classList.add('is-visible');

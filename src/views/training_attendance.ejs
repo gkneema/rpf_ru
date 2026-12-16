@@ -50,15 +50,28 @@
       <p class="muted">No invited or checked-in teachers yet. Invite teachers or upload an Excel roster on the <a href="/training-events/<%= register.event.id %>">Event Detail page</a> first.</p>
     <% } else { %>
       <% if ((canWriteAttendance || canManageLogistics) && isEventOpen) { %>
-        <div class="pill-list">
+        <div class="inline-filter">
+          <input
+            type="search"
+            id="attendance-search-input"
+            class="compact-input"
+            placeholder="Filter by teacher, school, or TSC no..."
+            aria-label="Filter teachers by name, school, or TSC">
           <% if (canManageLogistics && activeRooms.length > 0) { %>
             <select id="bulk-room-select" class="compact-input" aria-label="Default room for unassigned participants">
               <option value="">-- Bulk assign unassigned room --</option>
               <% for (const rm of activeRooms) { %>
-                <option value="<%= rm.id %>"><%= rm.room_name %> (<%= rm.remaining_seats %> free / <%= rm.capacity %>)</option>
+                <option
+                  value="<%= rm.id %>"
+                  data-remaining-seats="<%= rm.remaining_seats %>"
+                  data-category-id="<%= rm.school_category_id || '' %>"
+                  data-room-name="<%= rm.room_name %>">
+                  <%= rm.room_name %> (<%= rm.remaining_seats %> free / <%= rm.capacity %>)
+                </option>
               <% } %>
             </select>
             <button type="button" id="btn-apply-bulk-room" class="btn btn-secondary">Fill Unassigned Rooms</button>
+            <button type="button" id="btn-auto-distribute-rooms" class="btn btn-secondary">Auto-Assign Rooms by Capacity</button>
           <% } %>
           <% if (canWriteAttendance) { %>
             <button type="button" id="btn-mark-all-present" class="btn btn-secondary">Mark All Unmarked Present</button>
@@ -89,7 +102,10 @@
           <tbody>
             <% for (const p of register.participants) { %>
               <% const rec = p.attendance_by_day[selectedDay.id]; %>
-              <tr data-row-kind="participant" data-participant-id="<%= p.id %>">
+              <tr
+                data-row-kind="participant"
+                data-participant-id="<%= p.id %>"
+                data-category-id="<%= p.school_category_id_snapshot %>">
                 <td data-label="Teacher">
                   <strong><%= p.teacher_name %></strong>
                   <div class="muted"><%= p.participation_type %><%= p.tsc_number ? ' · ' + p.tsc_number : '' %></div>
@@ -172,7 +188,10 @@
               </tr>
             <% } %>
             <% for (const inv of (register.pending_invitations || [])) { %>
-              <tr data-row-kind="invitation" data-invitation-id="<%= inv.id %>">
+              <tr
+                data-row-kind="invitation"
+                data-invitation-id="<%= inv.id %>"
+                data-category-id="<%= inv.school_category_id_snapshot %>">
                 <td data-label="Teacher">
                   <strong><%= inv.teacher_name %></strong>
                   <div class="muted">

@@ -141,6 +141,7 @@ Change this password immediately after first login.
 - [`013_reports_workflow.sql`](database/migrations/013_reports_workflow.sql)
 - [`014_evidence_documents.sql`](database/migrations/014_evidence_documents.sql)
 - [`015_notifications.sql`](database/migrations/015_notifications.sql)
+- [`016_school_phase_special_school.sql`](database/migrations/016_school_phase_special_school.sql)
 
 ### Seed Scripts (`database/seeds/`)
 - [`000_placeholder.js`](database/seeds/000_placeholder.js)

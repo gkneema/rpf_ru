@@ -3,13 +3,58 @@
   const updateForm = document.getElementById('update-event-form');
   const quickAddRoomForm = document.getElementById('quick-add-room-form');
   const importForm = document.getElementById('import-invitations-form');
+  const importFeedback = document.getElementById('import-invitations-feedback');
   const importResultBox = document.getElementById('import-invitations-result');
   const inviteForm = document.getElementById('invite-teachers-form');
+  const pageEventId = updateForm?.dataset.eventId || importForm?.dataset.eventId || '';
 
-  function showFeedback(message, isError) {
-    if (!feedback) return;
-    feedback.textContent = message;
-    feedback.className = isError ? 'alert alert-error' : 'alert alert-success';
+  function appendAttendanceCta(container, evId) {
+    if (!container || !evId) return;
+    const link = document.createElement('a');
+    link.href = `/training-events/${evId}/attendance`;
+    link.className = 'btn btn-primary';
+    link.textContent = 'Go to Attendance & Room Assignment';
+    const wrapper = document.createElement('div');
+    wrapper.className = 'pill-list';
+    wrapper.appendChild(link);
+    container.appendChild(wrapper);
+  }
+
+  function showFeedback(message, isError, scroll = true, withAttendanceCta = false) {
+    if (feedback) {
+      feedback.textContent = message;
+      feedback.className = isError ? 'alert alert-error' : 'alert alert-success';
+      if (withAttendanceCta && !isError && pageEventId) {
+        appendAttendanceCta(feedback, pageEventId);
+      }
+      if (scroll) feedback.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  function showImportFeedback(message, isError, withAttendanceCta = false) {
+    if (!importFeedback) return;
+    importFeedback.textContent = message;
+    importFeedback.className = isError ? 'alert alert-error' : 'alert alert-success';
+    if (withAttendanceCta && !isError && pageEventId) {
+      appendAttendanceCta(importFeedback, pageEventId);
+    }
+  }
+
+  const flashKey = pageEventId ? `rpf_import_flash_${pageEventId}` : '';
+  if (flashKey) {
+    try {
+      const savedFlash = window.sessionStorage.getItem(flashKey);
+      if (savedFlash) {
+        window.sessionStorage.removeItem(flashKey);
+        const parsed = JSON.parse(savedFlash);
+        if (parsed?.message) {
+          showFeedback(parsed.message, Boolean(parsed.isError), false, true);
+          showImportFeedback(parsed.message, Boolean(parsed.isError), true);
+        }
+      }
+    } catch (_err) {
+      // Ignore unavailable storage
+    }
   }
 
   async function apiRequest(url, method, csrfToken, payload) {
@@ -44,9 +89,10 @@
 
     const banner = document.createElement('div');
     banner.className = summary.error_count > 0 ? 'alert alert-error' : 'alert alert-success';
+    const extraSchoolNote = summary.created_schools > 0 ? `, ${summary.created_schools} new school(s) registered` : '';
     banner.textContent =
       `${summary.mode === 'dry_run' ? 'Dry run preview' : 'Import complete'}: ` +
-      `${summary.invited} invited, ${summary.created_teachers} new teacher(s) registered, ` +
+      `${summary.invited} invited, ${summary.created_teachers} new teacher(s) registered${extraSchoolNote}, ` +
       `${summary.already_invited} already invited, ${summary.error_count} error(s) out of ${summary.total_rows} row(s).`;
     importResultBox.appendChild(banner);
 
@@ -181,20 +227,38 @@
         const body = await res.json();
         window.RpfUi?.doneLoading();
         if (!res.ok) {
-          showFeedback(body?.error?.message || 'Spreadsheet import failed.', true);
+          const errMsg = body?.error?.message || 'Spreadsheet import failed.';
+          showFeedback(errMsg, true);
+          showImportFeedback(errMsg, true);
           return;
         }
-        renderImportResult(body.data);
-        if (body.data?.mode === 'commit' && body.data?.error_count === 0) {
-          showFeedback(
-            `Imported ${body.data.invited} invited teacher(s) cleanly. Refreshing roster...`,
-            false
-          );
-          setTimeout(() => window.location.reload(), 900);
+        const s = body.data;
+        const schoolNote = s.created_schools > 0 ? `, ${s.created_schools} new school(s) registered` : '';
+        const summaryMsg =
+          `${s.mode === 'dry_run' ? 'Dry run preview' : 'Upload successful'}: ` +
+          `${s.invited} invited teacher(s) added, ${s.created_teachers} new teacher(s) registered${schoolNote}, ` +
+          `${s.already_invited} already invited, ${s.error_count} error(s) out of ${s.total_rows} row(s).`;
+
+        renderImportResult(s);
+        showImportFeedback(summaryMsg, s.error_count > 0);
+        showFeedback(summaryMsg, s.error_count > 0, false);
+
+        if (s.mode === 'commit' && s.error_count === 0) {
+          if (flashKey) {
+            try {
+              window.sessionStorage.setItem(flashKey, JSON.stringify({ message: summaryMsg, isError: false }));
+            } catch (_err) {
+              // Ignore unavailable storage
+            }
+          }
+          window.location.reload();
+        } else {
+          importFeedback?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
       } catch (_err) {
         window.RpfUi?.doneLoading();
         showFeedback('Network error uploading spreadsheet.', true);
+        showImportFeedback('Network error uploading spreadsheet.', true);
       }
     });
   }

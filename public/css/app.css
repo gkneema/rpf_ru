@@ -711,7 +711,9 @@ textarea:focus {
   padding-left: 1.25rem;
 }
 
-.hidden {
+.hidden,
+tr.hidden,
+.responsive-table tr.hidden {
   display: none;
 }
 

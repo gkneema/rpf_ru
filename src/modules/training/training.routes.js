@@ -74,8 +74,8 @@ router.get(
   requirePermission(['training:write', 'logistics:manage']),
   asyncHandler(async (req, res) => {
     const eventId = parsePositiveInt(req.params.id, 'eventId');
-    await trainingService.getTrainingEventById(eventId, { user: req.user });
-    const tpl = trainingService.getInvitationImportTemplate(req.query.format || 'xlsx');
+    const event = await trainingService.getTrainingEventById(eventId, { user: req.user });
+    const tpl = trainingService.getInvitationImportTemplate(req.query.format || 'xlsx', event);
     res.setHeader('Content-Type', tpl.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${tpl.filename}"`);
     return res.send(tpl.buffer);

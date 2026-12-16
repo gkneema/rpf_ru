@@ -3,12 +3,31 @@
   const markAllBtn = document.getElementById('btn-mark-all-present');
   const bulkRoomSelect = document.getElementById('bulk-room-select');
   const applyBulkRoomBtn = document.getElementById('btn-apply-bulk-room');
+  const autoDistributeBtn = document.getElementById('btn-auto-distribute-rooms');
+  const searchInput = document.getElementById('attendance-search-input');
   const saveDayBtn = document.getElementById('btn-save-day-attendance');
 
-  function showFeedback(message, isError) {
+  function showFeedback(message, isError, scroll = true) {
     if (!feedback) return;
     feedback.textContent = message;
     feedback.className = isError ? 'alert alert-error' : 'alert alert-success';
+    if (scroll) feedback.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  const pageEventId = saveDayBtn?.dataset.eventId || '';
+  const pageDayId = saveDayBtn?.dataset.dayId || '';
+  const attFlashKey = pageEventId && pageDayId ? `rpf_att_flash_${pageEventId}_${pageDayId}` : '';
+  if (attFlashKey) {
+    try {
+      const saved = window.sessionStorage.getItem(attFlashKey);
+      if (saved) {
+        window.sessionStorage.removeItem(attFlashKey);
+        const parsed = JSON.parse(saved);
+        if (parsed?.message) showFeedback(parsed.message, Boolean(parsed.isError), false);
+      }
+    } catch (_err) {
+      // Ignore unavailable storage
+    }
   }
 
   async function apiRequest(url, method, csrfToken, payload) {
@@ -36,11 +55,26 @@
     }
   }
 
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      const q = String(searchInput.value || '').trim().toLowerCase();
+      document.querySelectorAll('tr[data-row-kind]').forEach((row) => {
+        const text = (row.textContent || '').toLowerCase();
+        row.classList.toggle('hidden', Boolean(q) && !text.includes(q));
+      });
+    });
+  }
+
   if (markAllBtn) {
     markAllBtn.addEventListener('click', () => {
-      document.querySelectorAll('.js-unmarked-status').forEach((sel) => {
-        if (!sel.value) sel.value = 'Present';
+      let marked = 0;
+      document.querySelectorAll('tr[data-row-kind]:not(.hidden) .js-unmarked-status').forEach((sel) => {
+        if (!sel.value) {
+          sel.value = 'Present';
+          marked += 1;
+        }
       });
+      showFeedback(`Marked ${marked} visible unmarked teacher(s) as Present. Click "Save Attendance & Room Assignments" to save.`, false, false);
     });
   }
 
@@ -51,9 +85,67 @@
         showFeedback('Select a target room first.', true);
         return;
       }
-      document.querySelectorAll('.js-row-room').forEach((sel) => {
-        if (!sel.value) sel.value = targetRoom;
+      const selectedOpt = bulkRoomSelect.options[bulkRoomSelect.selectedIndex];
+      const freeSeats = Number(selectedOpt?.dataset.remainingSeats || 0);
+      const roomCat = selectedOpt?.dataset.categoryId || '';
+      let remaining = freeSeats;
+      let filled = 0;
+
+      document.querySelectorAll('tr[data-row-kind]:not(.hidden)').forEach((row) => {
+        if (remaining <= 0) return;
+        const sel = row.querySelector('.js-row-room');
+        if (!sel || sel.value) return;
+        const rowCat = row.dataset.categoryId || '';
+        if (roomCat && rowCat !== roomCat) return;
+        sel.value = targetRoom;
+        remaining -= 1;
+        filled += 1;
       });
+      showFeedback(
+        filled > 0
+          ? `Pre-filled ${filled} teacher(s) into ${selectedOpt?.dataset.roomName || 'selected room'} (${remaining} seats left). Click Save to apply.`
+          : 'No matching unassigned visible rows or room has 0 seats left.',
+        filled === 0,
+        false
+      );
+    });
+  }
+
+  if (autoDistributeBtn && bulkRoomSelect) {
+    autoDistributeBtn.addEventListener('click', () => {
+      const buckets = [...bulkRoomSelect.options]
+        .filter((opt) => opt.value)
+        .map((opt) => ({
+          id: opt.value,
+          name: opt.dataset.roomName || opt.textContent,
+          categoryId: opt.dataset.categoryId || '',
+          remaining: Number(opt.dataset.remainingSeats || 0)
+        }));
+
+      let assigned = 0;
+      let skipped = 0;
+      document.querySelectorAll('tr[data-row-kind]:not(.hidden)').forEach((row) => {
+        const sel = row.querySelector('.js-row-room');
+        if (!sel || sel.value) return;
+        const rowCat = row.dataset.categoryId || '';
+        const bucket = buckets.find((b) => b.remaining > 0 && (!b.categoryId || b.categoryId === rowCat));
+        if (bucket) {
+          sel.value = bucket.id;
+          bucket.remaining -= 1;
+          assigned += 1;
+        } else {
+          skipped += 1;
+        }
+      });
+
+      const breakdown = buckets.map((b) => `${b.name}: ${b.remaining} free`).join(' · ');
+      showFeedback(
+        assigned > 0
+          ? `Pre-assigned ${assigned} teacher(s) across rooms (${breakdown})${skipped > 0 ? `. ${skipped} skipped (capacity full)` : ''}. Click Save to confirm.`
+          : 'All visible teachers already have rooms selected or no seats remain.',
+        assigned === 0,
+        false
+      );
     });
   }
 
@@ -88,13 +180,24 @@
 
       const eventId = saveDayBtn.dataset.eventId;
       const dayId = saveDayBtn.dataset.dayId;
-      const data = await apiRequest(
+      const body = await apiRequest(
         `/api/v1/attendance/events/${eventId}/days/${dayId}/mark-with-rooms`,
         'POST',
         saveDayBtn.dataset.csrf,
         { entries }
       );
-      if (data) window.location.reload();
+      if (body?.data) {
+        const d = body.data;
+        const msg = `Saved cleanly: ${d.attendance_recorded_count} attendance marked, ${d.room_assigned_count} room(s) assigned, ${d.checked_in_count} invitee(s) checked in.`;
+        if (attFlashKey) {
+          try {
+            window.sessionStorage.setItem(attFlashKey, JSON.stringify({ message: msg, isError: false }));
+          } catch (_err) {
+            // Ignore unavailable storage
+          }
+        }
+        window.location.reload();
+      }
     });
   }
 

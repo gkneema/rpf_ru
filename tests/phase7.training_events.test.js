@@ -6,7 +6,7 @@ const { runMigrations } = require('../database/migrate');
 const { seed: seedRolesPermissions } = require('../database/seeds/001_roles_permissions');
 const { seed: seedGovernance } = require('../database/seeds/002_governance_defaults');
 const { computeDateRangeDays } = require('../src/modules/training/training.service');
-const { buildXlsxBuffer } = require('../src/utils/spreadsheet');
+const { buildXlsxBuffer, parseXlsxBuffer } = require('../src/utils/spreadsheet');
 
 function extractCookie(setCookieHeader) {
   if (!setCookieHeader) return '';
@@ -485,7 +485,7 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     assert.equal(editedEvent.qualifying_days_required, 2);
     assert.equal(editedEvent.venue, 'Updated Conference Hall');
 
-    // Download invitation Excel template as Logistics Admin
+    // Download invitation Excel template as Logistics Admin and verify exact header order (County before School Sub County)
     const tplRes = await fetch(
       `${baseUrl}/api/v1/training-events/${editableEvent.id}/invitations/import-template?format=xlsx`,
       { headers: { Cookie: logA.cookie } }
@@ -494,38 +494,110 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     const tplBuf = Buffer.from(await tplRes.arrayBuffer());
     assert.equal(tplBuf[0], 0x50);
     assert.equal(tplBuf[1], 0x4b);
+    const parsedTpl = parseXlsxBuffer(tplBuf);
+    assert.deepEqual(parsedTpl.headers, [
+      's_no',
+      'name',
+      'tsc_no',
+      'telephone_no',
+      'email_address',
+      'school_name',
+      'county',
+      'school_sub_county',
+      'school_code',
+      'school_phase_primary_junior',
+      'special_school_yes_no',
+      'subjects_subjects_taught_by_the_teacher',
+      'type_of_special_school_e_g_visually_impaired'
+    ]);
+    assert.equal(parsedTpl.headers.indexOf('county') + 1, parsedTpl.headers.indexOf('school_sub_county'));
 
-    // Import invited teachers (.xlsx) as Logistics Admin:
+    // Import invited teachers (.xlsx) using the exact 13-column layout as Logistics Admin:
     // - Row 1: existing teacher (teacherA2)
-    // - Row 2: brand-new teacher at active County A school (schoolA1)
-    // - Row 3: invalid unknown school -> captured as row error without rolling back valid rows
-    const excelTsc = `TSC-EXC-${suffix}`.slice(0, 32);
+    // - Row 2: brand-new teacher + brand-new regular school in event county (like screenshot row)
+    // - Row 3: brand-new teacher + brand-new special school in event county
+    // - Row 4: wrong county -> captured as row error without rolling back valid rows
+    const excelTsc1 = `342${suffix}`.slice(0, 12);
+    const excelTsc2 = `646${suffix}`.slice(0, 12);
+    const newSchoolCode1 = `14701${suffix}`.slice(0, 16);
+    const newSchoolCode2 = `14702${suffix}`.slice(0, 16);
+    const xlsxHeaders = [
+      'S/No',
+      'Name',
+      'Tsc No',
+      'Telephone No.',
+      'Email Address',
+      'School Name',
+      'County',
+      'School Sub County',
+      'School Code',
+      'School Phase (Primary/Junior)',
+      'Special School (Yes/No)',
+      'Subjects (Subjects taught by the teacher)',
+      'Type of special School (e.g. Visually Impaired)'
+    ];
     const xlsxImportBuf = buildXlsxBuffer(
-      ['full_name', 'tsc_number', 'school_name', 'phone', 'email', 'notes'],
+      xlsxHeaders,
       [
         {
-          full_name: teacherA2.full_name,
-          tsc_number: teacherA2.tsc_number || '',
-          school_name: schoolA1.name,
-          phone: '',
-          email: '',
-          notes: 'Matched existing'
+          'S/No': '1',
+          Name: teacherA2.full_name,
+          'Tsc No': teacherA2.tsc_number || '',
+          'Telephone No.': '',
+          'Email Address': '',
+          'School Name': schoolA1.name,
+          County: countyA.name,
+          'School Sub County': 'Central',
+          'School Code': schoolA1.institution_code || '',
+          'School Phase (Primary/Junior)': 'Primary',
+          'Special School (Yes/No)': 'NO',
+          'Subjects (Subjects taught by the teacher)': 'Computer Studies',
+          'Type of special School (e.g. Visually Impaired)': 'N/A'
         },
         {
-          full_name: `Excel Imported Teacher ${suffix}`,
-          tsc_number: excelTsc,
-          school_name: schoolA1.name,
-          phone: '+254712998877',
-          email: `excel-teacher-${suffix}@example.test`,
-          notes: 'Created from sheet'
+          'S/No': '2',
+          Name: `Bernard Mwangangi ${suffix}`,
+          'Tsc No': excelTsc1,
+          'Telephone No.': '726757449',
+          'Email Address': `bmwangangi-${suffix}@example.org`,
+          'School Name': `Ivumbuni Primary ${suffix}`,
+          County: countyA.name,
+          'School Sub County': 'Machakos',
+          'School Code': newSchoolCode1,
+          'School Phase (Primary/Junior)': 'Primary',
+          'Special School (Yes/No)': 'NO',
+          'Subjects (Subjects taught by the teacher)': 'Integrated Science',
+          'Type of special School (e.g. Visually Impaired)': 'N/A'
         },
         {
-          full_name: 'Missing School Row',
-          tsc_number: '',
-          school_name: `No Such School ${suffix}`,
-          phone: '',
-          email: '',
-          notes: ''
+          'S/No': '3',
+          Name: `Kezia Mwende ${suffix}`,
+          'Tsc No': excelTsc2,
+          'Telephone No.': '721523558',
+          'Email Address': `keziakyule-${suffix}@example.org`,
+          'School Name': `Special Inclusive JSS ${suffix}`,
+          County: countyA.name,
+          'School Sub County': 'Kathiani',
+          'School Code': newSchoolCode2,
+          'School Phase (Primary/Junior)': 'Junior',
+          'Special School (Yes/No)': 'Yes',
+          'Subjects (Subjects taught by the teacher)': 'Mathematics',
+          'Type of special School (e.g. Visually Impaired)': 'Visually Impaired'
+        },
+        {
+          'S/No': '4',
+          Name: `Wrong County Teacher ${suffix}`,
+          'Tsc No': '',
+          'Telephone No.': '700111222',
+          'Email Address': '',
+          'School Name': `County B School ${suffix}`,
+          County: countyB.name,
+          'School Sub County': 'Other',
+          'School Code': '',
+          'School Phase (Primary/Junior)': 'Primary',
+          'Special School (Yes/No)': 'NO',
+          'Subjects (Subjects taught by the teacher)': 'Science',
+          'Type of special School (e.g. Visually Impaired)': 'N/A'
         }
       ],
       'InvitedTeachers'
@@ -551,13 +623,36 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     });
     assert.equal(importRes.status, 201);
     const importSummary = (await importRes.json()).data;
-    assert.equal(importSummary.invited, 2);
-    assert.equal(importSummary.created_teachers, 1);
+    assert.equal(importSummary.invited, 3);
+    assert.equal(importSummary.created_teachers, 2);
+    assert.equal(importSummary.created_schools, 2);
     assert.equal(importSummary.error_count, 1);
 
-    const [importedTeacherRow] = await query('SELECT id FROM teachers WHERE tsc_number = ? LIMIT 1', [excelTsc]);
-    assert.ok(importedTeacherRow);
-    createdTeacherIds.push(importedTeacherRow.id);
+    const createdTeachersRows = await query(
+      'SELECT id, subject_area, school_id FROM teachers WHERE tsc_number IN (?, ?)',
+      [excelTsc1, excelTsc2]
+    );
+    assert.equal(createdTeachersRows.length, 2);
+    for (const r of createdTeachersRows) {
+      createdTeacherIds.push(r.id);
+    }
+
+    const createdSchoolsRows = await query(
+      'SELECT id, institution_code, sub_county, school_phase, is_special_school, special_school_type FROM schools WHERE institution_code IN (?, ?)',
+      [newSchoolCode1, newSchoolCode2]
+    );
+    assert.equal(createdSchoolsRows.length, 2);
+    for (const s of createdSchoolsRows) {
+      createdSchoolIds.push(s.id);
+    }
+    const regularSchool = createdSchoolsRows.find((s) => s.institution_code === newSchoolCode1);
+    const specialSchool = createdSchoolsRows.find((s) => s.institution_code === newSchoolCode2);
+    assert.equal(regularSchool.school_phase, 'Primary');
+    assert.equal(regularSchool.is_special_school, 0);
+    assert.equal(regularSchool.special_school_type, null);
+    assert.equal(specialSchool.school_phase, 'Junior');
+    assert.equal(specialSchool.is_special_school, 1);
+    assert.equal(specialSchool.special_school_type, 'Visually Impaired');
 
     // Changing county after roster invitations exist returns 409 EVENT_HAS_ROSTER
     const blockedCountyChange = await fetch(`${baseUrl}/api/v1/training-events/${editableEvent.id}`, {
@@ -626,6 +721,7 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
       } else {
         assert.match(html, /id="update-event-form"/);
         assert.match(html, /id="import-invitations-form"/);
+        assert.match(html, /id="import-invitations-feedback"/);
       }
     }
   } finally {

@@ -313,6 +313,16 @@ test('Phase 9 Daily Attendance: bulk roll call, silent overwrite block, audited 
     assert.equal(t4Row.room_name, 'Cap1 Hall');
     assert.equal(t4Row.meets_qualifying_threshold, true);
 
+    // Open event UI renders unified attendance & room controls cleanly for Logistics Admin
+    const openPageRes = await fetch(`${baseUrl}/training-events/${event.id}/attendance`, {
+      headers: { Cookie: logAdmin.cookie }
+    });
+    assert.equal(openPageRes.status, 200);
+    const openHtml = await openPageRes.text();
+    assert.match(openHtml, /id="btn-auto-distribute-rooms"/);
+    assert.match(openHtml, /id="attendance-search-input"/);
+    assert.doesNotMatch(openHtml, /<script(?![^>]*\bsrc=)/i);
+
     // 4. Close event -> new Day 2 attendance blocked, but Overall Supervisor can still apply audited correction (FR-030)
     const closeRes = await fetch(`${baseUrl}/api/v1/training-events/${event.id}`, {
       method: 'PATCH',
@@ -373,7 +383,7 @@ test('Phase 9 Daily Attendance: bulk roll call, silent overwrite block, audited 
     ).data;
     assert.ok(auditLogs.some((log) => String(log.entity_id) === String(p2AttendanceId)));
 
-    // 5. Attendance UI renders cleanly with zero inline scripts
+    // 5. Closed Attendance UI renders cleanly with zero inline scripts and updated motion reveal rules
     const pageRes = await fetch(`${baseUrl}/training-events/${event.id}/attendance`, {
       headers: { Cookie: supervisor.cookie }
     });
@@ -381,6 +391,11 @@ test('Phase 9 Daily Attendance: bulk roll call, silent overwrite block, audited 
     const html = await pageRes.text();
     assert.match(html, /Daily Attendance Register/);
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/i);
+
+    const motionRes = await fetch(`${baseUrl}/public/js/app-motion.js`);
+    assert.equal(motionRes.status, 200);
+    const motionJs = await motionRes.text();
+    assert.match(motionJs, /threshold:\s*0\b/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     for (const evId of createdEventIds) {

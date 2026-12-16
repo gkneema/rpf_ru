@@ -928,28 +928,19 @@ async function updateInvitation({ eventId, invitationId, data, user, ipAddress }
 
 const INVITATION_IMPORT_TEMPLATE = {
   headers: [
-    'full_name',
-    'tsc_number',
-    'school_name',
-    'school_institution_code',
-    'phone',
-    'email',
-    'teaching_grades',
-    'subject_area',
-    'notes'
-  ],
-  sampleRows: [
-    {
-      full_name: 'Grace Wanjiku',
-      tsc_number: 'TSC-204501',
-      school_name: 'Example Primary School',
-      school_institution_code: 'SCH-00001',
-      phone: '+254712345678',
-      email: 'gwanjiku@example.org',
-      teaching_grades: 'Grade 7-9',
-      subject_area: 'Computer Studies',
-      notes: 'Invited delegate'
-    }
+    'S/No',
+    'Name',
+    'Tsc No',
+    'Telephone No.',
+    'Email Address',
+    'School Name',
+    'County',
+    'School Sub County',
+    'School Code',
+    'School Phase (Primary/Junior)',
+    'Special School (Yes/No)',
+    'Subjects (Subjects taught by the teacher)',
+    'Type of special School (e.g. Visually Impaired)'
   ]
 };
 
@@ -962,13 +953,30 @@ function pickSpreadsheetField(values, aliases) {
   return '';
 }
 
-function getInvitationImportTemplate(format = 'xlsx') {
+function getInvitationImportTemplate(format = 'xlsx', event = null) {
   const fmt = String(format || 'xlsx').trim().toLowerCase();
+  const sampleRows = [
+    {
+      'S/No': '1',
+      Name: 'Bernard Mwangangi',
+      'Tsc No': '342037',
+      'Telephone No.': '0726757449',
+      'Email Address': 'bmwangangi@example.org',
+      'School Name': 'Ivumbuni Primary School',
+      County: event?.county_name || 'Machakos',
+      'School Sub County': 'Machakos',
+      'School Code': '14701164633',
+      'School Phase (Primary/Junior)': 'Primary',
+      'Special School (Yes/No)': 'No',
+      'Subjects (Subjects taught by the teacher)': 'Integrated Science',
+      'Type of special School (e.g. Visually Impaired)': 'N/A'
+    }
+  ];
   if (fmt === 'csv') {
     return {
       filename: 'invited_teachers_template.csv',
       contentType: 'text/csv; charset=utf-8',
-      buffer: buildCsvBuffer(INVITATION_IMPORT_TEMPLATE.headers, INVITATION_IMPORT_TEMPLATE.sampleRows)
+      buffer: buildCsvBuffer(INVITATION_IMPORT_TEMPLATE.headers, sampleRows)
     };
   }
   return {
@@ -976,16 +984,98 @@ function getInvitationImportTemplate(format = 'xlsx') {
     contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: buildXlsxBuffer(
       INVITATION_IMPORT_TEMPLATE.headers,
-      INVITATION_IMPORT_TEMPLATE.sampleRows,
+      sampleRows,
       'InvitedTeachers'
     )
   };
 }
 
+function resolveRowCounty(rawValue, { countyByCode, countyByName }) {
+  if (!rawValue) return null;
+  const trimmed = String(rawValue).trim();
+  const upper = trimmed.toUpperCase();
+  const lower = trimmed.toLowerCase();
+  const withoutSuffix = lower.replace(/\s+county$/i, '').trim();
+  return (
+    countyByCode.get(upper) ||
+    countyByName.get(lower) ||
+    countyByName.get(withoutSuffix) ||
+    null
+  );
+}
+
+function parseYesNoValue(rawValue, fieldName) {
+  if (rawValue === undefined || rawValue === null) return 0;
+  const cleaned = String(rawValue).trim().toLowerCase();
+  if (!cleaned || cleaned === 'no' || cleaned === 'n' || cleaned === 'false' || cleaned === '0' || cleaned === 'n/a') {
+    return 0;
+  }
+  if (cleaned === 'yes' || cleaned === 'y' || cleaned === 'true' || cleaned === '1') {
+    return 1;
+  }
+  throw new Error(`${fieldName} must be Yes or No.`);
+}
+
+const SCHOOL_PHASE_MAP = new Map([
+  ['primary', { catCode: 'primary', label: 'Primary' }],
+  ['primary school', { catCode: 'primary', label: 'Primary' }],
+  ['pri', { catCode: 'primary', label: 'Primary' }],
+  ['junior', { catCode: 'junior_secondary', label: 'Junior' }],
+  ['junior school', { catCode: 'junior_secondary', label: 'Junior' }],
+  ['junior secondary', { catCode: 'junior_secondary', label: 'Junior' }],
+  ['junior secondary school', { catCode: 'junior_secondary', label: 'Junior' }],
+  ['junior_secondary', { catCode: 'junior_secondary', label: 'Junior' }],
+  ['jss', { catCode: 'junior_secondary', label: 'Junior' }],
+  ['senior', { catCode: 'senior_secondary', label: 'Senior' }],
+  ['senior secondary', { catCode: 'senior_secondary', label: 'Senior' }],
+  ['senior secondary school', { catCode: 'senior_secondary', label: 'Senior' }],
+  ['senior_secondary', { catCode: 'senior_secondary', label: 'Senior' }],
+  ['sss', { catCode: 'senior_secondary', label: 'Senior' }],
+  ['special', { catCode: 'special_needs', label: 'Special Needs' }],
+  ['special school', { catCode: 'special_needs', label: 'Special Needs' }],
+  ['special needs', { catCode: 'special_needs', label: 'Special Needs' }],
+  ['special_needs', { catCode: 'special_needs', label: 'Special Needs' }]
+]);
+
+function resolveSchoolPhaseAndCategory({ phaseRaw, isSpecialSchool, categoryByCode, categoryByName }) {
+  const cleaned = String(phaseRaw || '').trim();
+  const lower = cleaned.toLowerCase();
+  if (cleaned) {
+    const mapped = SCHOOL_PHASE_MAP.get(lower);
+    if (mapped) {
+      const category = categoryByCode.get(mapped.catCode) || null;
+      return { category, schoolPhase: mapped.label };
+    }
+    const slug = lower.replace(/\s+/g, '_');
+    const directCat = categoryByCode.get(slug) || categoryByName.get(lower) || null;
+    if (directCat) {
+      return { category: directCat, schoolPhase: cleaned.slice(0, 64) };
+    }
+    throw new Error(`Unknown School Phase "${cleaned}". Use Primary, Junior, Senior, or Special Needs.`);
+  }
+  if (isSpecialSchool === 1) {
+    return {
+      category: categoryByCode.get('special_needs') || null,
+      schoolPhase: 'Special Needs'
+    };
+  }
+  return { category: null, schoolPhase: null };
+}
+
+function normalizeSpecialSchoolType(rawValue) {
+  const cleaned = normalizeOptionalText(rawValue, { maxLength: 160, fieldName: 'Type of special School' });
+  if (!cleaned) return null;
+  if (/^(n\/a|na|none|-)$/i.test(cleaned)) return null;
+  return cleaned;
+}
+
 /**
  * Bulk-imports invited teachers for an event from an Excel (.xlsx) or .csv file.
- * Matches existing teachers by TSC number, email, phone, or (school + full name), or registers
- * new teacher records when a matching active school in the event's county is provided.
+ * Supports the standard school-phase roster layout (`S/No`, `Name`, `Tsc No`, `Telephone No.`,
+ * `Email Address`, `School Name`, `County`, `School Sub County`, `School Code`,
+ * `School Phase (Primary/Junior)`, `Special School (Yes/No)`, `Subjects`, `Type of special School`)
+ * as well as legacy column headers. Matches existing teachers or creates new schools/teachers
+ * cleanly inside the event county.
  */
 async function importEventInvitations({ eventId, file, mode = 'commit', user, ipAddress }) {
   const normalizedMode = String(mode || 'commit').trim().toLowerCase();
@@ -1011,8 +1101,28 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
       throw new AppError(409, 'EVENT_NOT_OPEN', `Cannot import invited teachers for a ${event.status} event.`);
     }
 
+    const [countyRows] = await conn.execute('SELECT id, code, name, is_active FROM counties');
+    const countyByCode = new Map();
+    const countyByName = new Map();
+    const countyById = new Map();
+    for (const c of countyRows) {
+      countyById.set(Number(c.id), c);
+      countyByCode.set(c.code.toUpperCase(), c);
+      countyByName.set(c.name.trim().toLowerCase(), c);
+    }
+    const eventCounty = countyById.get(Number(event.county_id));
+
+    const [catRows] = await conn.execute('SELECT id, code, name, is_active FROM school_categories WHERE is_active = 1');
+    const categoryByCode = new Map();
+    const categoryByName = new Map();
+    for (const sc of catRows) {
+      categoryByCode.set(sc.code.toLowerCase(), sc);
+      categoryByName.set(sc.name.trim().toLowerCase(), sc);
+    }
+
     const [schoolRows] = await conn.execute(
-      `SELECT id, county_id, school_category_id, institution_code, name, normalized_name, is_active
+      `SELECT id, county_id, school_category_id, institution_code, name, normalized_name,
+              sub_county, school_phase, is_special_school, special_school_type, is_active
        FROM schools`
     );
     const schoolByCode = new Map();
@@ -1062,6 +1172,7 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
     let invited = 0;
     let alreadyInvited = 0;
     let createdTeachers = 0;
+    let createdSchools = 0;
     const errors = [];
     const rowResults = [];
     const seenKeysInFile = new Set();
@@ -1070,26 +1181,73 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
       const { rowNumber, values } = row;
       try {
         const fullNameRaw = pickSpreadsheetField(values, ['full_name', 'teacher_name', 'name']);
-        const tscRaw = pickSpreadsheetField(values, ['tsc_number', 'tsc', 'tsc_no']);
-        const schoolCodeRaw = pickSpreadsheetField(values, ['school_institution_code', 'institution_code', 'school_code']);
+        const tscRaw = pickSpreadsheetField(values, ['tsc_no', 'tsc_number', 'tsc']);
+        const phoneRaw = pickSpreadsheetField(values, ['telephone_no', 'phone', 'phone_number', 'mobile', 'tel_no']);
+        const emailRaw = pickSpreadsheetField(values, ['email_address', 'email']);
         const schoolNameRaw = pickSpreadsheetField(values, ['school_name', 'school']);
-        const phoneRaw = pickSpreadsheetField(values, ['phone', 'phone_number', 'mobile']);
-        const emailRaw = pickSpreadsheetField(values, ['email', 'email_address']);
+        const countyRaw = pickSpreadsheetField(values, ['county', 'county_name', 'county_code', 'school_county']);
+        const subCountyRaw = pickSpreadsheetField(values, ['school_sub_county', 'sub_county', 'subcounty']);
+        const schoolCodeRaw = pickSpreadsheetField(values, [
+          'school_code',
+          'school_institution_code',
+          'institution_code',
+          'nemis_code'
+        ]);
+        const phaseRaw = pickSpreadsheetField(values, [
+          'school_phase_primary_junior',
+          'school_phase',
+          'phase',
+          'school_category_code',
+          'school_category',
+          'category',
+          'category_code'
+        ]);
+        const specialSchoolRaw = pickSpreadsheetField(values, ['special_school_yes_no', 'special_school', 'is_special_school']);
+        const subjectsRaw = pickSpreadsheetField(values, [
+          'subjects_subjects_taught_by_the_teacher',
+          'subjects',
+          'subject_area',
+          'subject'
+        ]);
+        const specialTypeRaw = pickSpreadsheetField(values, [
+          'type_of_special_school_e_g_visually_impaired',
+          'type_of_special_school',
+          'special_school_type'
+        ]);
         const gradesRaw = pickSpreadsheetField(values, ['teaching_grades', 'grades']);
-        const subjectRaw = pickSpreadsheetField(values, ['subject_area', 'subject']);
         const notesRaw = pickSpreadsheetField(values, ['notes', 'remark', 'remarks']);
 
-        const fullName = normalizeOptionalText(fullNameRaw, { maxLength: 150, fieldName: 'full_name' });
+        if (countyRaw) {
+          const rowCounty = resolveRowCounty(countyRaw, { countyByCode, countyByName });
+          if (!rowCounty || Number(rowCounty.id) !== Number(event.county_id)) {
+            throw new Error(
+              `County "${countyRaw}" does not match this event's county ("${eventCounty?.name || event.county_id}").`
+            );
+          }
+        }
+
+        const fullName = normalizeOptionalText(fullNameRaw, { maxLength: 150, fieldName: 'Name' });
         const normalizedName = normalizeName(fullName);
-        const tscNumber = normalizeOptionalCode(tscRaw, { maxLength: 64, fieldName: 'tsc_number' });
-        const schoolCode = normalizeOptionalCode(schoolCodeRaw, { maxLength: 64, fieldName: 'school_institution_code' });
-        const phone = normalizeOptionalPhone(phoneRaw, 'phone');
-        const email = normalizeOptionalEmail(emailRaw, 'email');
+        const tscNumber = normalizeOptionalCode(tscRaw, { maxLength: 64, fieldName: 'Tsc No' });
+        const schoolName = normalizeOptionalText(schoolNameRaw, { maxLength: 180, fieldName: 'School Name' });
+        const normSchoolName = normalizeName(schoolName);
+        const schoolCode = normalizeOptionalCode(schoolCodeRaw, { maxLength: 64, fieldName: 'School Code' });
+        const subCounty = normalizeOptionalText(subCountyRaw, { maxLength: 120, fieldName: 'School Sub County' });
+        const phone = normalizeOptionalPhone(phoneRaw, 'Telephone No.');
+        const email = normalizeOptionalEmail(emailRaw, 'Email Address');
+        const isSpecialSchool = parseYesNoValue(specialSchoolRaw, 'Special School (Yes/No)');
+        const specialSchoolType = normalizeSpecialSchoolType(specialTypeRaw);
+        const { category: phaseCategory, schoolPhase } = resolveSchoolPhaseAndCategory({
+          phaseRaw,
+          isSpecialSchool,
+          categoryByCode,
+          categoryByName
+        });
         const teachingGrades = normalizeOptionalText(gradesRaw, { maxLength: 120, fieldName: 'teaching_grades' });
-        const subjectArea = normalizeOptionalText(subjectRaw, { maxLength: 120, fieldName: 'subject_area' });
+        const subjectArea = normalizeOptionalText(subjectsRaw, { maxLength: 120, fieldName: 'Subjects' });
         const rowNotes = normalizeOptionalText(notesRaw, { maxLength: 255, fieldName: 'notes' });
 
-        // Resolve optional school in event county
+        // Resolve existing school in event county by School Code or (county + School Name)
         let matchedSchool = null;
         if (schoolCode) {
           matchedSchool = schoolByCode.get(schoolCode) || null;
@@ -1097,8 +1255,7 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
             throw new Error(`School "${matchedSchool.name}" belongs to a different county than this event.`);
           }
         }
-        if (!matchedSchool && schoolNameRaw) {
-          const normSchoolName = normalizeName(schoolNameRaw);
+        if (!matchedSchool && normSchoolName) {
           matchedSchool = schoolByCountyNormName.get(`${event.county_id}:${normSchoolName}`) || null;
         }
 
@@ -1126,18 +1283,86 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
           }
         } else {
           if (!fullName || fullName.length < 2 || !normalizedName) {
-            throw new Error('Teacher full_name (min 2 chars) or existing TSC/email is required.');
+            throw new Error('Teacher Name (min 2 chars) or existing Tsc No / Email is required.');
           }
-          if (!matchedSchool || !matchedSchool.is_active) {
-            throw new Error(
-              `Could not find an active school in this event's county matching "${schoolNameRaw || schoolCodeRaw || '(blank)'}".`
-            );
-          }
-          if (
-            event.school_category_id &&
-            Number(matchedSchool.school_category_id) !== Number(event.school_category_id)
-          ) {
-            throw new Error(`School "${matchedSchool.name}" belongs to a different category than this event.`);
+
+          if (!matchedSchool) {
+            if (!schoolName || schoolName.length < 2 || !normSchoolName || !phaseCategory) {
+              throw new Error(
+                `Could not find an active school in this event's county matching "${schoolNameRaw || schoolCodeRaw || '(blank)'}". Include both School Name and School Phase (Primary/Junior) to register a new school.`
+              );
+            }
+            if (event.school_category_id && Number(phaseCategory.id) !== Number(event.school_category_id)) {
+              throw new Error(`School "${schoolName}" phase (${phaseCategory.name}) does not match this event's category.`);
+            }
+
+            if (normalizedMode === 'commit') {
+              const [sRes] = await conn.execute(
+                `INSERT INTO schools
+                 (county_id, school_category_id, institution_code, name, normalized_name,
+                  sub_county, school_phase, is_special_school, special_school_type, is_active, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+                [
+                  event.county_id,
+                  phaseCategory.id,
+                  schoolCode,
+                  schoolName,
+                  normSchoolName,
+                  subCounty,
+                  schoolPhase,
+                  isSpecialSchool,
+                  specialSchoolType,
+                  user.id
+                ]
+              );
+              matchedSchool = {
+                id: sRes.insertId,
+                county_id: event.county_id,
+                school_category_id: phaseCategory.id,
+                institution_code: schoolCode,
+                name: schoolName,
+                normalized_name: normSchoolName,
+                sub_county: subCounty,
+                school_phase: schoolPhase,
+                is_special_school: isSpecialSchool,
+                special_school_type: specialSchoolType,
+                is_active: 1
+              };
+            } else {
+              matchedSchool = {
+                id: `sim:${schoolByCountyNormName.size + 1}`,
+                county_id: event.county_id,
+                school_category_id: phaseCategory.id,
+                institution_code: schoolCode,
+                name: schoolName,
+                normalized_name: normSchoolName,
+                is_active: 1
+              };
+            }
+            if (schoolCode) schoolByCode.set(schoolCode, matchedSchool);
+            schoolByCountyNormName.set(`${event.county_id}:${normSchoolName}`, matchedSchool);
+            createdSchools += 1;
+          } else {
+            if (!matchedSchool.is_active) {
+              throw new Error(`Matched school "${matchedSchool.name}" is inactive.`);
+            }
+            if (
+              event.school_category_id &&
+              Number(matchedSchool.school_category_id) !== Number(event.school_category_id)
+            ) {
+              throw new Error(`School "${matchedSchool.name}" belongs to a different category than this event.`);
+            }
+            if (normalizedMode === 'commit' && (subCounty || schoolPhase || isSpecialSchool || specialSchoolType)) {
+              await conn.execute(
+                `UPDATE schools
+                 SET sub_county = COALESCE(sub_county, ?),
+                     school_phase = COALESCE(school_phase, ?),
+                     is_special_school = CASE WHEN ? = 1 THEN 1 ELSE is_special_school END,
+                     special_school_type = COALESCE(special_school_type, ?)
+                 WHERE id = ?`,
+                [subCounty, schoolPhase, isSpecialSchool, specialSchoolType, matchedSchool.id]
+              );
+            }
           }
 
           if (normalizedMode === 'dry_run') {
@@ -1230,23 +1455,26 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
         }
       } catch (err) {
         const msg = err?.message || 'Row validation failed.';
+        const displayName =
+          pickSpreadsheetField(values, ['full_name', 'teacher_name', 'name', 'tsc_no', 'tsc_number']) || `Row ${rowNumber}`;
         errors.push({ rowNumber, message: msg, values });
-        rowResults.push({ rowNumber, action: 'error', teacher_name: values.full_name || values.tsc_number || `Row ${rowNumber}`, message: msg });
+        rowResults.push({ rowNumber, action: 'error', teacher_name: displayName, message: msg });
       }
     }
 
-    if (normalizedMode === 'commit' && (invited > 0 || createdTeachers > 0)) {
+    if (normalizedMode === 'commit' && (invited > 0 || createdTeachers > 0 || createdSchools > 0)) {
       await recordAudit({
         actorUserId: user.id,
         action: 'training_invitations.imported',
         entityType: 'training_event',
         entityId: eventId,
         summary: {
-          filename: file.originalname || null,
+          filename: file.originalName || file.originalname || null,
           total_rows: parsed.rows.length,
           invited,
           already_invited: alreadyInvited,
           created_teachers: createdTeachers,
+          created_schools: createdSchools,
           error_count: errors.length
         },
         ipAddress,
@@ -1261,6 +1489,7 @@ async function importEventInvitations({ eventId, file, mode = 'commit', user, ip
       invited,
       already_invited: alreadyInvited,
       created_teachers: createdTeachers,
+      created_schools: createdSchools,
       error_count: errors.length,
       errors: errors.slice(0, 50),
       rows: rowResults.slice(0, 100)
