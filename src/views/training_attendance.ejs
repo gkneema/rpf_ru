@@ -25,20 +25,44 @@
     <% } %>
   </div>
 
+  <% if ((register.rooms || []).length > 0) { %>
+    <div class="pill-list">
+      <% for (const rm of register.rooms) { %>
+        <span class="badge <%= !rm.is_active ? 'badge-muted' : rm.remaining_seats === 0 ? 'badge-error' : 'badge-success' %>">
+          <%= rm.room_name %>: <%= rm.occupied_count %>/<%= rm.capacity %> (<%= rm.remaining_seats %> free)
+        </span>
+      <% } %>
+    </div>
+  <% } %>
+
   <div id="attendance-feedback" class="alert hidden" role="status"></div>
 </section>
 
 <% if (selectedDay) { %>
+  <% const isEventOpen = register.event.status !== 'closed' && register.event.status !== 'cancelled'; %>
+  <% const activeRooms = (register.rooms || []).filter((rm) => rm.is_active); %>
+  <% const hasRoster = register.participants.length > 0 || (register.pending_invitations || []).length > 0; %>
   <section class="card reveal">
-    <p class="eyebrow">Session Roll Call</p>
+    <p class="eyebrow">Session Roll Call &amp; Room Assignment</p>
     <h2>Day <%= selectedDay.day_number %> — <%= selectedDay.session_date %></h2>
 
-    <% if (register.participants.length === 0) { %>
-      <p class="muted">No participants checked in yet. Check in participants at the <a href="/training-events/<%= register.event.id %>/logistics">Logistics Desk</a> first.</p>
+    <% if (!hasRoster) { %>
+      <p class="muted">No invited or checked-in teachers yet. Invite teachers or upload an Excel roster on the <a href="/training-events/<%= register.event.id %>">Event Detail page</a> first.</p>
     <% } else { %>
-      <% if (canWriteAttendance && register.event.status !== 'closed' && register.event.status !== 'cancelled') { %>
+      <% if ((canWriteAttendance || canManageLogistics) && isEventOpen) { %>
         <div class="pill-list">
-          <button type="button" id="btn-mark-all-present" class="btn btn-secondary">Mark All Unmarked Present</button>
+          <% if (canManageLogistics && activeRooms.length > 0) { %>
+            <select id="bulk-room-select" class="compact-input" aria-label="Default room for unassigned participants">
+              <option value="">-- Bulk assign unassigned room --</option>
+              <% for (const rm of activeRooms) { %>
+                <option value="<%= rm.id %>"><%= rm.room_name %> (<%= rm.remaining_seats %> free / <%= rm.capacity %>)</option>
+              <% } %>
+            </select>
+            <button type="button" id="btn-apply-bulk-room" class="btn btn-secondary">Fill Unassigned Rooms</button>
+          <% } %>
+          <% if (canWriteAttendance) { %>
+            <button type="button" id="btn-mark-all-present" class="btn btn-secondary">Mark All Unmarked Present</button>
+          <% } %>
           <button
             type="button"
             id="btn-save-day-attendance"
@@ -46,7 +70,7 @@
             data-event-id="<%= register.event.id %>"
             data-day-id="<%= selectedDay.id %>"
             data-csrf="<%= csrfToken %>">
-            Save Unmarked Attendance
+            Save Attendance &amp; Room Assignments
           </button>
         </div>
       <% } %>
@@ -55,8 +79,8 @@
         <table class="responsive-table">
           <thead>
             <tr>
-              <th>Participant</th>
-              <th>Room</th>
+              <th>Teacher / Participant</th>
+              <th>Assigned Room</th>
               <th>School (Snapshot)</th>
               <th>Day <%= selectedDay.day_number %> Status</th>
               <th>Audit / Correction</th>
@@ -65,12 +89,29 @@
           <tbody>
             <% for (const p of register.participants) { %>
               <% const rec = p.attendance_by_day[selectedDay.id]; %>
-              <tr>
-                <td data-label="Participant">
+              <tr data-row-kind="participant" data-participant-id="<%= p.id %>">
+                <td data-label="Teacher">
                   <strong><%= p.teacher_name %></strong>
                   <div class="muted"><%= p.participation_type %><%= p.tsc_number ? ' · ' + p.tsc_number : '' %></div>
                 </td>
-                <td data-label="Room"><%= p.room_name || 'Unassigned' %></td>
+                <td data-label="Assigned Room">
+                  <% if (canManageLogistics && isEventOpen && activeRooms.length > 0) { %>
+                    <select
+                      class="compact-input js-row-room"
+                      data-participant-id="<%= p.id %>"
+                      data-initial-room-id="<%= p.room_id || '' %>"
+                      aria-label="Room for <%= p.teacher_name %>">
+                      <option value="" <%= !p.room_id ? 'selected' : '' %>>-- Unassigned --</option>
+                      <% for (const rm of activeRooms) { %>
+                        <option value="<%= rm.id %>" <%= Number(p.room_id) === Number(rm.id) ? 'selected' : '' %>>
+                          <%= rm.room_name %> (<%= rm.remaining_seats %> free)
+                        </option>
+                      <% } %>
+                    </select>
+                  <% } else { %>
+                    <%= p.room_name || 'Unassigned' %>
+                  <% } %>
+                </td>
                 <td data-label="School">
                   <%= p.school_name_snapshot %>
                   <div class="muted"><%= p.school_category_name_snapshot %></div>
@@ -86,7 +127,7 @@
                         · Corrected: "<%= rec.correction_reason %>"
                       <% } %>
                     </div>
-                  <% } else if (canWriteAttendance && register.event.status !== 'closed' && register.event.status !== 'cancelled') { %>
+                  <% } else if (canWriteAttendance && isEventOpen) { %>
                     <select class="compact-input js-unmarked-status" data-participant-id="<%= p.id %>" aria-label="Attendance status for <%= p.teacher_name %>">
                       <option value="">-- Select --</option>
                       <option value="Present">Present</option>
@@ -127,6 +168,53 @@
                   <% } else { %>
                     <span class="muted">Pending roll call</span>
                   <% } %>
+                </td>
+              </tr>
+            <% } %>
+            <% for (const inv of (register.pending_invitations || [])) { %>
+              <tr data-row-kind="invitation" data-invitation-id="<%= inv.id %>">
+                <td data-label="Teacher">
+                  <strong><%= inv.teacher_name %></strong>
+                  <div class="muted">
+                    <span class="badge badge-info">Invited — On-Site Check-In</span>
+                    <%= inv.tsc_number ? ' · ' + inv.tsc_number : '' %>
+                  </div>
+                </td>
+                <td data-label="Assigned Room">
+                  <% if (canManageLogistics && isEventOpen && activeRooms.length > 0) { %>
+                    <select
+                      class="compact-input js-row-room"
+                      data-invitation-id="<%= inv.id %>"
+                      data-initial-room-id=""
+                      aria-label="Room for <%= inv.teacher_name %>">
+                      <option value="">-- Select Room --</option>
+                      <% for (const rm of activeRooms) { %>
+                        <option value="<%= rm.id %>"><%= rm.room_name %> (<%= rm.remaining_seats %> free)</option>
+                      <% } %>
+                    </select>
+                  <% } else { %>
+                    Unassigned
+                  <% } %>
+                </td>
+                <td data-label="School">
+                  <%= inv.school_name_snapshot %>
+                  <div class="muted"><%= inv.school_category_name_snapshot %></div>
+                </td>
+                <td data-label="Day Status">
+                  <% if (canWriteAttendance && isEventOpen) { %>
+                    <select class="compact-input js-unmarked-status" data-invitation-id="<%= inv.id %>" aria-label="Attendance status for <%= inv.teacher_name %>">
+                      <option value="">-- Select --</option>
+                      <option value="Present">Present</option>
+                      <option value="Absent">Absent</option>
+                      <option value="Late/Partial">Late/Partial</option>
+                      <option value="Excused">Excused</option>
+                    </select>
+                  <% } else { %>
+                    <span class="badge badge-muted">Pending Check-In</span>
+                  <% } %>
+                </td>
+                <td data-label="Audit / Correction">
+                  <span class="muted">Auto checks in upon save</span>
                 </td>
               </tr>
             <% } %>

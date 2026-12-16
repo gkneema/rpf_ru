@@ -1,0 +1,65 @@
+<div class="table-wrap">
+  <table class="responsive-table">
+    <thead>
+      <tr>
+        <th>Event &amp; Venue</th>
+        <th>Type</th>
+        <th>County &amp; Category</th>
+        <th>Dates &amp; Days</th>
+        <th>Rooms &amp; Capacity</th>
+        <th>Invitations</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (list.length === 0) { %>
+        <tr>
+          <td colspan="8" class="muted"><%= emptyMessage %></td>
+        </tr>
+      <% } %>
+      <% for (const ev of list) { %>
+        <tr>
+          <td data-label="Event &amp; Venue">
+            <strong><%= ev.title %></strong>
+            <div class="muted"><%= ev.venue %></div>
+            <% if (ev.parent_event_title) { %>
+              <div class="muted">Parent: <%= ev.parent_event_title %></div>
+            <% } %>
+          </td>
+          <td data-label="Type">
+            <span class="badge badge-info"><%= ev.event_type %></span>
+          </td>
+          <td data-label="County &amp; Category">
+            <strong><%= ev.county_code %> — <%= ev.county_name %></strong>
+            <div class="muted"><%= ev.school_category_name || 'All Categories' %></div>
+          </td>
+          <td data-label="Dates &amp; Days">
+            <div><%= ev.start_date %> to <%= ev.end_date %></div>
+            <div class="muted"><%= ev.day_count %> day(s) · min <%= ev.qualifying_days_required %> qualifying</div>
+          </td>
+          <td data-label="Rooms &amp; Capacity">
+            <strong><%= ev.room_count %> room(s)</strong>
+            <div class="muted"><%= ev.total_room_capacity %> seats</div>
+          </td>
+          <td data-label="Invitations">
+            <strong><%= ev.invitation_count %></strong> invited
+            <div class="muted"><%= ev.confirmed_count %> confirmed</div>
+          </td>
+          <td data-label="Status">
+            <span class="badge <%= ev.status === 'active' ? 'badge-success' : ev.status === 'planned' ? 'badge-info' : 'badge-muted' %>">
+              <%= ev.status %>
+            </span>
+          </td>
+          <td data-label="Action">
+            <div class="action-row">
+              <a href="/training-events/<%= ev.id %>" class="btn btn-primary">Manage</a>
+              <a href="/training-events/<%= ev.id %>/logistics" class="btn btn-secondary">Logistics</a>
+              <a href="/training-events/<%= ev.id %>/attendance" class="btn btn-secondary">Attendance</a>
+            </div>
+          </td>
+        </tr>
+      <% } %>
+    </tbody>
+  </table>
+</div>

@@ -21,6 +21,10 @@ function getPool() {
       namedPlaceholders: false,
       multipleStatements: false
     });
+    // Force MySQL session timezone to UTC so DEFAULT CURRENT_TIMESTAMP / ON UPDATE match UTC_TIMESTAMP()
+    pool.on('connection', (conn) => {
+      conn.query("SET time_zone = '+00:00'");
+    });
   }
   return pool;
 }

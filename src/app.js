@@ -98,6 +98,10 @@ function createApp({ enableSessionCleanup = config.nodeEnv !== 'test' } = {}) {
   app.use(rejectParamPollution);
   app.use(ensureCsrfToken);
   app.use(attachAuthContext);
+  app.use((req, res, next) => {
+    res.locals.currentPath = req.path || '/';
+    next();
+  });
   app.use(noCacheSensitive);
   app.use(verifyCsrf);
 

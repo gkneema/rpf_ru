@@ -1,8 +1,19 @@
 const { query, withTransaction } = require('../../config/db');
 const { AppError } = require('../../utils/apiResponse');
-const { parsePagination } = require('../../utils/dates');
+const { parsePagination, todayNairobiIso } = require('../../utils/dates');
 const { parsePositiveInt, parseIsoDateOnly } = require('../../middleware/validate');
-const { normalizeOptionalText } = require('../../utils/normalize');
+const {
+  normalizeOptionalCode,
+  normalizeOptionalText,
+  normalizeName,
+  normalizeOptionalEmail,
+  normalizeOptionalPhone
+} = require('../../utils/normalize');
+const {
+  parseSpreadsheetUpload,
+  buildCsvBuffer,
+  buildXlsxBuffer
+} = require('../../utils/spreadsheet');
 const { recordAudit } = require('../audit/audit.service');
 const { recomputeEligibilityForInitialEvent } = require('../eligibility/eligibility.service');
 
@@ -10,6 +21,38 @@ const VALID_EVENT_TYPES = new Set(['initial', 'review']);
 const VALID_EVENT_STATUSES = new Set(['planned', 'active', 'closed', 'cancelled']);
 const VALID_INVITATION_STATUSES = new Set(['invited', 'confirmed', 'replaced', 'cancelled']);
 const MAX_EVENT_DURATION_DAYS = 30;
+const DEFAULT_EVENT_ROOMS = Object.freeze([
+  { room_name: 'Room 1', capacity: 50, school_category_id: null },
+  { room_name: 'Room 2', capacity: 50, school_category_id: null },
+  { room_name: 'Room 3', capacity: 46, school_category_id: null }
+]);
+
+function normalizeRoomsInput(rawRooms) {
+  if (rawRooms === undefined) {
+    return DEFAULT_EVENT_ROOMS.map((r) => ({ ...r }));
+  }
+  if (!Array.isArray(rawRooms)) {
+    throw new AppError(422, 'INVALID_ROOMS', 'rooms must be an array of { room_name, capacity } entries.');
+  }
+  const seenNames = new Set();
+  const normalized = [];
+  for (const r of rawRooms) {
+    const roomName = normalizeOptionalText(r?.room_name, { maxLength: 120, fieldName: 'room_name' });
+    if (!roomName || roomName.length < 2) {
+      throw new AppError(422, 'INVALID_ROOM_NAME', 'Each room_name must be at least 2 characters.');
+    }
+    const lower = roomName.toLowerCase();
+    if (seenNames.has(lower)) {
+      throw new AppError(409, 'DUPLICATE_ROOM', `Duplicate room name "${roomName}" in event setup.`);
+    }
+    seenNames.add(lower);
+
+    const capacity = parsePositiveInt(r?.capacity, 'capacity');
+    const schoolCategoryId = parseOptionalPositiveId(r?.school_category_id, 'school_category_id');
+    normalized.push({ room_name: roomName, capacity, school_category_id: schoolCategoryId });
+  }
+  return normalized;
+}
 
 function computeDateRangeDays(startDate, endDate) {
   const start = new Date(`${startDate}T00:00:00Z`);
@@ -55,6 +98,51 @@ function parseOptionalPositiveId(raw, fieldName) {
   return parsePositiveInt(raw, fieldName);
 }
 
+/**
+ * Validates county, optional school category, and parent initial event alignment inside a transaction.
+ * Shared by createTrainingEvent and updateTrainingEvent.
+ */
+async function validateEventReferencesTx({
+  conn,
+  eventType,
+  countyId,
+  schoolCategoryId,
+  parentInitialEventId,
+  excludeEventId = null
+}) {
+  const [countyRows] = await conn.execute('SELECT id, is_active FROM counties WHERE id = ? LIMIT 1', [countyId]);
+  if (!countyRows[0] || !countyRows[0].is_active) {
+    throw new AppError(422, 'INVALID_COUNTY', 'Specified county must exist and be active.');
+  }
+
+  if (schoolCategoryId !== null) {
+    const [catRows] = await conn.execute('SELECT id, is_active FROM school_categories WHERE id = ? LIMIT 1', [schoolCategoryId]);
+    if (!catRows[0] || !catRows[0].is_active) {
+      throw new AppError(422, 'INVALID_SCHOOL_CATEGORY', 'Specified school_category_id must exist and be active.');
+    }
+  }
+
+  if (eventType === 'initial' && parentInitialEventId !== null) {
+    throw new AppError(422, 'INVALID_PARENT_EVENT', 'Initial training events cannot reference a parent_initial_event_id.');
+  }
+
+  if (parentInitialEventId !== null) {
+    const [parentRows] = await conn.execute(
+      'SELECT id, event_type, county_id FROM training_events WHERE id = ? LIMIT 1',
+      [parentInitialEventId]
+    );
+    const parent = parentRows[0];
+    const isSelfRef = excludeEventId !== null && Number(parent?.id) === Number(excludeEventId);
+    if (!parent || isSelfRef || parent.event_type !== 'initial' || Number(parent.county_id) !== Number(countyId)) {
+      throw new AppError(
+        422,
+        'INVALID_PARENT_EVENT',
+        'parent_initial_event_id must reference an initial training event in the same county.'
+      );
+    }
+  }
+}
+
 async function listTrainingEvents({ queryParams = {}, user } = {}) {
   const { page, limit, offset } = parsePagination(queryParams);
   const where = ['1=1'];
@@ -98,6 +186,20 @@ async function listTrainingEvents({ queryParams = {}, user } = {}) {
     where.push('te.school_category_id = ?');
     params.push(parsePositiveInt(queryParams.school_category_id, 'school_category_id'));
   }
+  const todayIso = todayNairobiIso();
+  const rawTimeframe = queryParams.timeframe ? String(queryParams.timeframe).trim().toLowerCase() : 'all';
+  let orderBySql = 'te.start_date DESC, te.id DESC';
+
+  if (rawTimeframe === 'future' || rawTimeframe === 'upcoming') {
+    where.push("te.end_date >= ? AND te.status IN ('planned', 'active')");
+    params.push(todayIso);
+    orderBySql = 'te.start_date ASC, te.id ASC';
+  } else if (rawTimeframe === 'past') {
+    where.push("(te.end_date < ? OR te.status IN ('closed', 'cancelled'))");
+    params.push(todayIso);
+    orderBySql = 'te.start_date DESC, te.id DESC';
+  }
+
   if (queryParams.search && String(queryParams.search).trim()) {
     const term = `%${String(queryParams.search).trim()}%`;
     where.push('(te.title LIKE ? OR te.venue LIKE ?)');
@@ -120,6 +222,8 @@ async function listTrainingEvents({ queryParams = {}, user } = {}) {
             te.created_by, u.full_name AS created_by_name,
             te.created_at, te.updated_at,
             (SELECT COUNT(*) FROM training_days td WHERE td.event_id = te.id) AS day_count,
+            (SELECT COUNT(*) FROM training_rooms tr WHERE tr.event_id = te.id AND tr.is_active = 1) AS room_count,
+            (SELECT COALESCE(SUM(tr.capacity), 0) FROM training_rooms tr WHERE tr.event_id = te.id AND tr.is_active = 1) AS total_room_capacity,
             (SELECT COUNT(*) FROM training_invitations ti WHERE ti.event_id = te.id AND ti.invitation_status <> 'cancelled') AS invitation_count,
             (SELECT COUNT(*) FROM training_invitations ti WHERE ti.event_id = te.id AND ti.invitation_status = 'confirmed') AS confirmed_count
      FROM training_events te
@@ -128,10 +232,16 @@ async function listTrainingEvents({ queryParams = {}, user } = {}) {
      LEFT JOIN training_events pe ON pe.id = te.parent_initial_event_id
      LEFT JOIN users u ON u.id = te.created_by
      WHERE ${whereSql}
-     ORDER BY te.start_date DESC, te.id DESC
+     ORDER BY ${orderBySql}
      LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
+
+  for (const ev of items) {
+    ev.is_past = ev.end_date < todayIso || ev.status === 'closed' || ev.status === 'cancelled';
+    ev.room_count = Number(ev.room_count || 0);
+    ev.total_room_capacity = Number(ev.total_room_capacity || 0);
+  }
 
   return { items, meta: { page, limit, total } };
 }
@@ -165,12 +275,22 @@ async function getTrainingEventById(eventId, { user } = {}) {
     assertEventScope(user, event);
   }
 
-  const [days, invitations] = await Promise.all([
+  const [days, rooms, invitations] = await Promise.all([
     query(
       `SELECT id, event_id, day_number, DATE_FORMAT(session_date, '%Y-%m-%d') AS session_date
        FROM training_days
        WHERE event_id = ?
        ORDER BY day_number ASC`,
+      [eventId]
+    ),
+    query(
+      `SELECT tr.id, tr.event_id, tr.room_name, tr.capacity, tr.school_category_id,
+              sc.name AS school_category_name, tr.is_active,
+              (SELECT COUNT(*) FROM room_allocations ra WHERE ra.room_id = tr.id AND ra.is_active = 1) AS occupied_count
+       FROM training_rooms tr
+       LEFT JOIN school_categories sc ON sc.id = tr.school_category_id
+       WHERE tr.event_id = ?
+       ORDER BY tr.id ASC`,
       [eventId]
     ),
     query(
@@ -194,7 +314,7 @@ async function getTrainingEventById(eventId, { user } = {}) {
     )
   ]);
 
-  return { ...event, days, invitations };
+  return { ...event, days, rooms, invitations };
 }
 
 async function listEligibleTeachersForInvitation(eventId, { user } = {}) {
@@ -281,34 +401,16 @@ async function createTrainingEvent({ data, user, ipAddress }) {
   }
 
   const notes = normalizeOptionalText(data.notes, { maxLength: 500, fieldName: 'notes' });
+  const roomsToCreate = normalizeRoomsInput(data.rooms);
 
   return withTransaction(async (conn) => {
-    const [countyRows] = await conn.execute('SELECT id, is_active FROM counties WHERE id = ? LIMIT 1', [countyId]);
-    if (!countyRows[0] || !countyRows[0].is_active) {
-      throw new AppError(422, 'INVALID_COUNTY', 'Specified county must exist and be active.');
-    }
-
-    if (schoolCategoryId !== null) {
-      const [catRows] = await conn.execute('SELECT id, is_active FROM school_categories WHERE id = ? LIMIT 1', [schoolCategoryId]);
-      if (!catRows[0] || !catRows[0].is_active) {
-        throw new AppError(422, 'INVALID_SCHOOL_CATEGORY', 'Specified school_category_id must exist and be active.');
-      }
-    }
-
-    if (parentInitialEventId !== null) {
-      const [parentRows] = await conn.execute(
-        'SELECT id, event_type, county_id FROM training_events WHERE id = ? LIMIT 1',
-        [parentInitialEventId]
-      );
-      const parent = parentRows[0];
-      if (!parent || parent.event_type !== 'initial' || Number(parent.county_id) !== countyId) {
-        throw new AppError(
-          422,
-          'INVALID_PARENT_EVENT',
-          'parent_initial_event_id must reference an initial training event in the same county.'
-        );
-      }
-    }
+    await validateEventReferencesTx({
+      conn,
+      eventType,
+      countyId,
+      schoolCategoryId,
+      parentInitialEventId
+    });
 
     const [insertRes] = await conn.execute(
       `INSERT INTO training_events
@@ -346,6 +448,26 @@ async function createTrainingEvent({ data, user, ipAddress }) {
       });
     }
 
+    const insertedRooms = [];
+    for (const room of roomsToCreate) {
+      const [rRes] = await conn.execute(
+        `INSERT INTO training_rooms (event_id, room_name, capacity, school_category_id, is_active)
+         VALUES (?, ?, ?, ?, 1)`,
+        [eventId, room.room_name, room.capacity, room.school_category_id]
+      );
+      insertedRooms.push({
+        id: rRes.insertId,
+        event_id: eventId,
+        room_name: room.room_name,
+        capacity: room.capacity,
+        school_category_id: room.school_category_id,
+        is_active: 1,
+        occupied_count: 0
+      });
+    }
+
+    const totalRoomCapacity = insertedRooms.reduce((sum, r) => sum + Number(r.capacity), 0);
+
     await recordAudit({
       actorUserId: user.id,
       action: 'training_event.created',
@@ -356,9 +478,12 @@ async function createTrainingEvent({ data, user, ipAddress }) {
         county_id: countyId,
         school_category_id: schoolCategoryId,
         title,
+        venue,
         start_date: startDate,
         end_date: endDate,
-        duration_days: durationDays
+        duration_days: durationDays,
+        room_count: insertedRooms.length,
+        total_room_capacity: totalRoomCapacity
       },
       ipAddress,
       conn
@@ -378,7 +503,8 @@ async function createTrainingEvent({ data, user, ipAddress }) {
       qualifying_days_required: qualifyingDaysRequired,
       status: 'planned',
       notes,
-      days: insertedDays
+      days: insertedDays,
+      rooms: insertedRooms
     };
   });
 }
@@ -400,6 +526,75 @@ async function updateTrainingEvent({ eventId, data, user, ipAddress }) {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Training event not found.');
     }
     assertEventScope(user, current);
+    assertCountyScopeForWrite(user, current.county_id);
+
+    const nextEventType =
+      data.event_type !== undefined ? String(data.event_type).trim().toLowerCase() : current.event_type;
+    if (!VALID_EVENT_TYPES.has(nextEventType)) {
+      throw new AppError(422, 'INVALID_EVENT_TYPE', 'event_type must be initial or review.');
+    }
+
+    const nextCountyId =
+      data.county_id !== undefined ? parsePositiveInt(data.county_id, 'county_id') : Number(current.county_id);
+    const currentCategoryId = current.school_category_id !== null ? Number(current.school_category_id) : null;
+    const nextCategoryId =
+      data.school_category_id !== undefined
+        ? parseOptionalPositiveId(data.school_category_id, 'school_category_id')
+        : currentCategoryId;
+    const currentParentId =
+      current.parent_initial_event_id !== null ? Number(current.parent_initial_event_id) : null;
+    const nextParentId =
+      data.parent_initial_event_id !== undefined
+        ? parseOptionalPositiveId(data.parent_initial_event_id, 'parent_initial_event_id')
+        : nextEventType === 'initial'
+          ? null
+          : currentParentId;
+
+    const structuralChanged =
+      nextEventType !== current.event_type ||
+      nextCountyId !== Number(current.county_id) ||
+      nextCategoryId !== currentCategoryId ||
+      nextParentId !== currentParentId;
+
+    if (structuralChanged) {
+      if (current.status !== 'planned') {
+        throw new AppError(
+          409,
+          'EVENT_STRUCTURE_LOCKED',
+          'Event type, county, category, and parent event can only be changed while status is planned.'
+        );
+      }
+      if (nextCountyId !== Number(current.county_id)) {
+        assertCountyScopeForWrite(user, nextCountyId);
+      }
+      const [rosterRows] = await conn.execute(
+        `SELECT
+           (SELECT COUNT(*) FROM training_invitations WHERE event_id = ?) AS inv_cnt,
+           (SELECT COUNT(*) FROM training_participants WHERE event_id = ?) AS part_cnt`,
+        [eventId, eventId]
+      );
+      const rosterCount = Number(rosterRows[0]?.inv_cnt || 0) + Number(rosterRows[0]?.part_cnt || 0);
+      if (
+        rosterCount > 0 &&
+        (nextEventType !== current.event_type ||
+          nextCountyId !== Number(current.county_id) ||
+          nextCategoryId !== currentCategoryId)
+      ) {
+        throw new AppError(
+          409,
+          'EVENT_HAS_ROSTER',
+          'Cannot change event type, county, or category after teachers have been invited or checked in.'
+        );
+      }
+      await validateEventReferencesTx({
+        conn,
+        eventType: nextEventType,
+        countyId: nextCountyId,
+        schoolCategoryId: nextCategoryId,
+        parentInitialEventId: nextParentId,
+        excludeEventId: eventId
+      });
+    }
 
     const nextTitle =
       data.title !== undefined ? normalizeOptionalText(data.title, { maxLength: 180, fieldName: 'title' }) : current.title;
@@ -441,12 +636,37 @@ async function updateTrainingEvent({ eventId, data, user, ipAddress }) {
     const nextNotes =
       data.notes !== undefined ? normalizeOptionalText(data.notes, { maxLength: 500, fieldName: 'notes' }) : current.notes;
 
+    if (datesChanged) {
+      const [attRows] = await conn.execute(
+        'SELECT COUNT(*) AS cnt FROM training_attendance WHERE event_id = ?',
+        [eventId]
+      );
+      if (Number(attRows[0]?.cnt || 0) > 0) {
+        throw new AppError(409, 'ATTENDANCE_EXISTS', 'Cannot modify event dates after attendance has been recorded.');
+      }
+    }
+
     await conn.execute(
       `UPDATE training_events
-       SET title = ?, venue = ?, start_date = ?, end_date = ?,
+       SET event_type = ?, parent_initial_event_id = ?, county_id = ?, school_category_id = ?,
+           title = ?, venue = ?, start_date = ?, end_date = ?,
            duration_days = ?, qualifying_days_required = ?, status = ?, notes = ?
        WHERE id = ?`,
-      [nextTitle, nextVenue, nextStart, nextEnd, nextDuration, nextQualifying, nextStatus, nextNotes, eventId]
+      [
+        nextEventType,
+        nextParentId,
+        nextCountyId,
+        nextCategoryId,
+        nextTitle,
+        nextVenue,
+        nextStart,
+        nextEnd,
+        nextDuration,
+        nextQualifying,
+        nextStatus,
+        nextNotes,
+        eventId
+      ]
     );
 
     if (datesChanged) {
@@ -465,8 +685,28 @@ async function updateTrainingEvent({ eventId, data, user, ipAddress }) {
       entityType: 'training_event',
       entityId: eventId,
       summary: {
-        before: { status: current.status, start_date: current.start_date, end_date: current.end_date, venue: current.venue },
-        after: { status: nextStatus, start_date: nextStart, end_date: nextEnd, venue: nextVenue }
+        before: {
+          event_type: current.event_type,
+          county_id: Number(current.county_id),
+          school_category_id: currentCategoryId,
+          parent_initial_event_id: currentParentId,
+          status: current.status,
+          start_date: current.start_date,
+          end_date: current.end_date,
+          title: current.title,
+          venue: current.venue
+        },
+        after: {
+          event_type: nextEventType,
+          county_id: nextCountyId,
+          school_category_id: nextCategoryId,
+          parent_initial_event_id: nextParentId,
+          status: nextStatus,
+          start_date: nextStart,
+          end_date: nextEnd,
+          title: nextTitle,
+          venue: nextVenue
+        }
       },
       ipAddress,
       conn
@@ -474,8 +714,10 @@ async function updateTrainingEvent({ eventId, data, user, ipAddress }) {
 
     return {
       id: Number(eventId),
-      event_type: current.event_type,
-      county_id: current.county_id,
+      event_type: nextEventType,
+      parent_initial_event_id: nextParentId,
+      county_id: nextCountyId,
+      school_category_id: nextCategoryId,
       title: nextTitle,
       venue: nextVenue,
       start_date: nextStart,
@@ -684,7 +926,350 @@ async function updateInvitation({ eventId, invitationId, data, user, ipAddress }
   });
 }
 
+const INVITATION_IMPORT_TEMPLATE = {
+  headers: [
+    'full_name',
+    'tsc_number',
+    'school_name',
+    'school_institution_code',
+    'phone',
+    'email',
+    'teaching_grades',
+    'subject_area',
+    'notes'
+  ],
+  sampleRows: [
+    {
+      full_name: 'Grace Wanjiku',
+      tsc_number: 'TSC-204501',
+      school_name: 'Example Primary School',
+      school_institution_code: 'SCH-00001',
+      phone: '+254712345678',
+      email: 'gwanjiku@example.org',
+      teaching_grades: 'Grade 7-9',
+      subject_area: 'Computer Studies',
+      notes: 'Invited delegate'
+    }
+  ]
+};
+
+function pickSpreadsheetField(values, aliases) {
+  for (const key of aliases) {
+    if (values[key] !== undefined && String(values[key]).trim() !== '') {
+      return String(values[key]).trim();
+    }
+  }
+  return '';
+}
+
+function getInvitationImportTemplate(format = 'xlsx') {
+  const fmt = String(format || 'xlsx').trim().toLowerCase();
+  if (fmt === 'csv') {
+    return {
+      filename: 'invited_teachers_template.csv',
+      contentType: 'text/csv; charset=utf-8',
+      buffer: buildCsvBuffer(INVITATION_IMPORT_TEMPLATE.headers, INVITATION_IMPORT_TEMPLATE.sampleRows)
+    };
+  }
+  return {
+    filename: 'invited_teachers_template.xlsx',
+    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: buildXlsxBuffer(
+      INVITATION_IMPORT_TEMPLATE.headers,
+      INVITATION_IMPORT_TEMPLATE.sampleRows,
+      'InvitedTeachers'
+    )
+  };
+}
+
+/**
+ * Bulk-imports invited teachers for an event from an Excel (.xlsx) or .csv file.
+ * Matches existing teachers by TSC number, email, phone, or (school + full name), or registers
+ * new teacher records when a matching active school in the event's county is provided.
+ */
+async function importEventInvitations({ eventId, file, mode = 'commit', user, ipAddress }) {
+  const normalizedMode = String(mode || 'commit').trim().toLowerCase();
+  if (!new Set(['commit', 'dry_run']).has(normalizedMode)) {
+    throw new AppError(422, 'INVALID_IMPORT_MODE', 'mode must be commit or dry_run.');
+  }
+
+  const parsed = parseSpreadsheetUpload(file);
+
+  return withTransaction(async (conn) => {
+    const [eventRows] = await conn.execute(
+      'SELECT id, event_type, parent_initial_event_id, county_id, school_category_id, status FROM training_events WHERE id = ? LIMIT 1 FOR UPDATE',
+      [eventId]
+    );
+    const event = eventRows[0];
+    if (!event) {
+      throw new AppError(404, 'EVENT_NOT_FOUND', 'Training event not found.');
+    }
+    assertEventScope(user, event);
+    assertCountyScopeForWrite(user, event.county_id);
+
+    if (event.status === 'closed' || event.status === 'cancelled') {
+      throw new AppError(409, 'EVENT_NOT_OPEN', `Cannot import invited teachers for a ${event.status} event.`);
+    }
+
+    const [schoolRows] = await conn.execute(
+      `SELECT id, county_id, school_category_id, institution_code, name, normalized_name, is_active
+       FROM schools`
+    );
+    const schoolByCode = new Map();
+    const schoolByCountyNormName = new Map();
+    for (const s of schoolRows) {
+      if (s.institution_code) {
+        schoolByCode.set(s.institution_code.toUpperCase(), s);
+      }
+      schoolByCountyNormName.set(`${s.county_id}:${s.normalized_name}`, s);
+    }
+
+    const [teacherRows] = await conn.execute(
+      `SELECT t.id, t.tsc_number, t.full_name, t.normalized_name, t.phone, t.email,
+              t.school_id, t.school_category_id, t.is_active,
+              s.county_id, s.is_active AS school_active
+       FROM teachers t
+       INNER JOIN schools s ON s.id = t.school_id`
+    );
+    const teacherByTsc = new Map();
+    const teacherByEmail = new Map();
+    const teacherByPhoneInCounty = new Map();
+    const teacherBySchoolAndName = new Map();
+
+    for (const t of teacherRows) {
+      if (t.tsc_number) teacherByTsc.set(t.tsc_number.toUpperCase(), t);
+      if (t.email) teacherByEmail.set(t.email.toLowerCase(), t);
+      if (t.phone) teacherByPhoneInCounty.set(`${t.county_id}:${t.phone}`, t);
+      teacherBySchoolAndName.set(`${t.school_id}:${t.normalized_name}`, t);
+    }
+
+    const [existingInvRows] = await conn.execute(
+      'SELECT teacher_id, invitation_status FROM training_invitations WHERE event_id = ?',
+      [eventId]
+    );
+    const existingInvitedIds = new Set(existingInvRows.map((r) => Number(r.teacher_id)));
+
+    let eligibleTeacherIds = null;
+    if (event.event_type === 'review' && event.parent_initial_event_id) {
+      await recomputeEligibilityForInitialEvent(event.parent_initial_event_id, { conn });
+      const [eligRows] = await conn.execute(
+        'SELECT teacher_id FROM review_eligibility WHERE initial_event_id = ? AND is_eligible = 1',
+        [event.parent_initial_event_id]
+      );
+      eligibleTeacherIds = new Set(eligRows.map((r) => Number(r.teacher_id)));
+    }
+
+    let invited = 0;
+    let alreadyInvited = 0;
+    let createdTeachers = 0;
+    const errors = [];
+    const rowResults = [];
+    const seenKeysInFile = new Set();
+
+    for (const row of parsed.rows) {
+      const { rowNumber, values } = row;
+      try {
+        const fullNameRaw = pickSpreadsheetField(values, ['full_name', 'teacher_name', 'name']);
+        const tscRaw = pickSpreadsheetField(values, ['tsc_number', 'tsc', 'tsc_no']);
+        const schoolCodeRaw = pickSpreadsheetField(values, ['school_institution_code', 'institution_code', 'school_code']);
+        const schoolNameRaw = pickSpreadsheetField(values, ['school_name', 'school']);
+        const phoneRaw = pickSpreadsheetField(values, ['phone', 'phone_number', 'mobile']);
+        const emailRaw = pickSpreadsheetField(values, ['email', 'email_address']);
+        const gradesRaw = pickSpreadsheetField(values, ['teaching_grades', 'grades']);
+        const subjectRaw = pickSpreadsheetField(values, ['subject_area', 'subject']);
+        const notesRaw = pickSpreadsheetField(values, ['notes', 'remark', 'remarks']);
+
+        const fullName = normalizeOptionalText(fullNameRaw, { maxLength: 150, fieldName: 'full_name' });
+        const normalizedName = normalizeName(fullName);
+        const tscNumber = normalizeOptionalCode(tscRaw, { maxLength: 64, fieldName: 'tsc_number' });
+        const schoolCode = normalizeOptionalCode(schoolCodeRaw, { maxLength: 64, fieldName: 'school_institution_code' });
+        const phone = normalizeOptionalPhone(phoneRaw, 'phone');
+        const email = normalizeOptionalEmail(emailRaw, 'email');
+        const teachingGrades = normalizeOptionalText(gradesRaw, { maxLength: 120, fieldName: 'teaching_grades' });
+        const subjectArea = normalizeOptionalText(subjectRaw, { maxLength: 120, fieldName: 'subject_area' });
+        const rowNotes = normalizeOptionalText(notesRaw, { maxLength: 255, fieldName: 'notes' });
+
+        // Resolve optional school in event county
+        let matchedSchool = null;
+        if (schoolCode) {
+          matchedSchool = schoolByCode.get(schoolCode) || null;
+          if (matchedSchool && Number(matchedSchool.county_id) !== Number(event.county_id)) {
+            throw new Error(`School "${matchedSchool.name}" belongs to a different county than this event.`);
+          }
+        }
+        if (!matchedSchool && schoolNameRaw) {
+          const normSchoolName = normalizeName(schoolNameRaw);
+          matchedSchool = schoolByCountyNormName.get(`${event.county_id}:${normSchoolName}`) || null;
+        }
+
+        // Match existing teacher
+        let teacher = null;
+        if (tscNumber && teacherByTsc.has(tscNumber)) {
+          teacher = teacherByTsc.get(tscNumber);
+        } else if (email && teacherByEmail.has(email)) {
+          teacher = teacherByEmail.get(email);
+        } else if (matchedSchool && normalizedName && teacherBySchoolAndName.has(`${matchedSchool.id}:${normalizedName}`)) {
+          teacher = teacherBySchoolAndName.get(`${matchedSchool.id}:${normalizedName}`);
+        } else if (phone && teacherByPhoneInCounty.has(`${event.county_id}:${phone}`)) {
+          teacher = teacherByPhoneInCounty.get(`${event.county_id}:${phone}`);
+        }
+
+        if (teacher) {
+          if (!teacher.is_active || !teacher.school_active) {
+            throw new Error(`Matched teacher "${teacher.full_name}" or their school is inactive.`);
+          }
+          if (Number(teacher.county_id) !== Number(event.county_id)) {
+            throw new Error(`Matched teacher "${teacher.full_name}" belongs to another county outside this event.`);
+          }
+          if (event.school_category_id && Number(teacher.school_category_id) !== Number(event.school_category_id)) {
+            throw new Error(`Matched teacher "${teacher.full_name}" does not match the event target category.`);
+          }
+        } else {
+          if (!fullName || fullName.length < 2 || !normalizedName) {
+            throw new Error('Teacher full_name (min 2 chars) or existing TSC/email is required.');
+          }
+          if (!matchedSchool || !matchedSchool.is_active) {
+            throw new Error(
+              `Could not find an active school in this event's county matching "${schoolNameRaw || schoolCodeRaw || '(blank)'}".`
+            );
+          }
+          if (
+            event.school_category_id &&
+            Number(matchedSchool.school_category_id) !== Number(event.school_category_id)
+          ) {
+            throw new Error(`School "${matchedSchool.name}" belongs to a different category than this event.`);
+          }
+
+          if (normalizedMode === 'dry_run') {
+            const simKey = tscNumber || email || `${matchedSchool.id}:${normalizedName}`;
+            if (seenKeysInFile.has(simKey)) {
+              alreadyInvited += 1;
+              rowResults.push({ rowNumber, action: 'already_invited', teacher_name: fullName, message: 'Duplicate row in spreadsheet.' });
+              continue;
+            }
+            seenKeysInFile.add(simKey);
+            if (eligibleTeacherIds) {
+              throw new Error(`New teacher "${fullName}" is not eligible for review training without parent event history.`);
+            }
+            createdTeachers += 1;
+            invited += 1;
+            rowResults.push({ rowNumber, action: 'would_create_and_invite', teacher_name: fullName, message: `Will register under ${matchedSchool.name} & invite.` });
+            continue;
+          }
+
+          const [tRes] = await conn.execute(
+            `INSERT INTO teachers
+             (tsc_number, full_name, normalized_name, phone, email, school_id, school_category_id,
+              teaching_grades, subject_area, is_active, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+            [
+              tscNumber,
+              fullName,
+              normalizedName,
+              phone,
+              email,
+              matchedSchool.id,
+              matchedSchool.school_category_id,
+              teachingGrades,
+              subjectArea,
+              user.id
+            ]
+          );
+
+          teacher = {
+            id: tRes.insertId,
+            tsc_number: tscNumber,
+            full_name: fullName,
+            normalized_name: normalizedName,
+            phone,
+            email,
+            school_id: matchedSchool.id,
+            school_category_id: matchedSchool.school_category_id,
+            county_id: matchedSchool.county_id,
+            is_active: 1,
+            school_active: 1
+          };
+          if (tscNumber) teacherByTsc.set(tscNumber, teacher);
+          if (email) teacherByEmail.set(email, teacher);
+          if (phone) teacherByPhoneInCounty.set(`${matchedSchool.county_id}:${phone}`, teacher);
+          teacherBySchoolAndName.set(`${matchedSchool.id}:${normalizedName}`, teacher);
+          createdTeachers += 1;
+        }
+
+        const dedupKey = `tid:${teacher.id}`;
+        if (seenKeysInFile.has(dedupKey)) {
+          alreadyInvited += 1;
+          rowResults.push({ rowNumber, action: 'already_invited', teacher_name: teacher.full_name, message: 'Duplicate teacher row in spreadsheet.' });
+          continue;
+        }
+        seenKeysInFile.add(dedupKey);
+
+        if (eligibleTeacherIds && !eligibleTeacherIds.has(Number(teacher.id))) {
+          throw new Error(`Teacher "${teacher.full_name}" is not eligible for review training based on parent initial event attendance or exception.`);
+        }
+
+        if (existingInvitedIds.has(Number(teacher.id))) {
+          alreadyInvited += 1;
+          rowResults.push({ rowNumber, action: 'already_invited', teacher_name: teacher.full_name, message: 'Already on invitation list.' });
+          continue;
+        }
+
+        if (normalizedMode === 'commit') {
+          await conn.execute(
+            `INSERT INTO training_invitations
+             (event_id, teacher_id, school_id_snapshot, school_category_id_snapshot, invitation_status, notes, invited_by)
+             VALUES (?, ?, ?, ?, 'invited', ?, ?)`,
+            [eventId, teacher.id, teacher.school_id, teacher.school_category_id, rowNotes, user.id]
+          );
+          existingInvitedIds.add(Number(teacher.id));
+          invited += 1;
+          rowResults.push({ rowNumber, action: 'invited', teacher_name: teacher.full_name, message: 'Invited.' });
+        } else {
+          invited += 1;
+          rowResults.push({ rowNumber, action: 'would_invite', teacher_name: teacher.full_name, message: 'Ready to invite.' });
+        }
+      } catch (err) {
+        const msg = err?.message || 'Row validation failed.';
+        errors.push({ rowNumber, message: msg, values });
+        rowResults.push({ rowNumber, action: 'error', teacher_name: values.full_name || values.tsc_number || `Row ${rowNumber}`, message: msg });
+      }
+    }
+
+    if (normalizedMode === 'commit' && (invited > 0 || createdTeachers > 0)) {
+      await recordAudit({
+        actorUserId: user.id,
+        action: 'training_invitations.imported',
+        entityType: 'training_event',
+        entityId: eventId,
+        summary: {
+          filename: file.originalname || null,
+          total_rows: parsed.rows.length,
+          invited,
+          already_invited: alreadyInvited,
+          created_teachers: createdTeachers,
+          error_count: errors.length
+        },
+        ipAddress,
+        conn
+      });
+    }
+
+    return {
+      mode: normalizedMode,
+      event_id: Number(eventId),
+      total_rows: parsed.rows.length,
+      invited,
+      already_invited: alreadyInvited,
+      created_teachers: createdTeachers,
+      error_count: errors.length,
+      errors: errors.slice(0, 50),
+      rows: rowResults.slice(0, 100)
+    };
+  });
+}
+
 module.exports = {
+  DEFAULT_EVENT_ROOMS,
   computeDateRangeDays,
   listTrainingEvents,
   getTrainingEventById,
@@ -692,5 +1277,7 @@ module.exports = {
   createTrainingEvent,
   updateTrainingEvent,
   addInvitations,
-  updateInvitation
+  updateInvitation,
+  getInvitationImportTemplate,
+  importEventInvitations
 };

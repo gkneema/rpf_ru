@@ -77,6 +77,262 @@ async function allocateParticipantToRoomTx({ conn, eventId, roomId, participantI
   };
 }
 
+/**
+ * Assigns an initial room or transfers a participant between active event rooms inside an active
+ * transaction. Locks and validates target room capacity BEFORE releasing any existing allocation.
+ */
+async function assignOrTransferParticipantRoomTx({
+  conn,
+  eventId,
+  participantId,
+  participantCategoryId,
+  targetRoomId,
+  actorUserId,
+  reason = 'Room transfer',
+  throwIfSameRoom = false,
+  ipAddress = null
+}) {
+  const [activeAllocRows] = await conn.execute(
+    `SELECT ra.id, ra.room_id, tr.room_name
+     FROM room_allocations ra
+     INNER JOIN training_rooms tr ON tr.id = ra.room_id
+     WHERE ra.event_id = ? AND ra.participant_id = ? AND ra.is_active = 1
+     LIMIT 1 FOR UPDATE`,
+    [eventId, participantId]
+  );
+  const currentAlloc = activeAllocRows[0] || null;
+  if (currentAlloc && Number(currentAlloc.room_id) === Number(targetRoomId)) {
+    if (throwIfSameRoom) {
+      throw new AppError(409, 'ALREADY_IN_ROOM', 'Participant is already allocated to this room.');
+    }
+    return {
+      allocation_id: Number(currentAlloc.id),
+      event_id: Number(eventId),
+      participant_id: Number(participantId),
+      from_room_id: Number(currentAlloc.room_id),
+      to_room_id: Number(targetRoomId),
+      room_id: Number(targetRoomId),
+      room_name: currentAlloc.room_name,
+      changed: false
+    };
+  }
+
+  const [targetRoomRows] = await conn.execute(
+    `SELECT id, room_name, capacity, school_category_id, is_active
+     FROM training_rooms
+     WHERE id = ? AND event_id = ?
+     LIMIT 1 FOR UPDATE`,
+    [targetRoomId, eventId]
+  );
+  const targetRoom = targetRoomRows[0];
+  if (!targetRoom || !targetRoom.is_active) {
+    throw new AppError(422, 'INVALID_ROOM', 'Target training room does not exist or is inactive for this event.');
+  }
+  if (targetRoom.school_category_id && Number(targetRoom.school_category_id) !== Number(participantCategoryId)) {
+    throw new AppError(422, 'ROOM_CATEGORY_MISMATCH', `Room "${targetRoom.room_name}" is restricted to a different school category.`);
+  }
+
+  const [occRows] = await conn.execute(
+    'SELECT COUNT(*) AS occupied FROM room_allocations WHERE room_id = ? AND is_active = 1',
+    [targetRoomId]
+  );
+  const occupied = Number(occRows[0]?.occupied || 0);
+  if (occupied >= Number(targetRoom.capacity)) {
+    throw new AppError(409, 'CAPACITY_EXCEEDED', `Room "${targetRoom.room_name}" capacity reached (${occupied}/${targetRoom.capacity}).`);
+  }
+
+  const nowUtc = toMysqlUtcDatetime();
+  if (currentAlloc) {
+    await conn.execute(
+      'UPDATE room_allocations SET is_active = 0, released_at = ?, release_reason = ? WHERE id = ?',
+      [nowUtc, reason, currentAlloc.id]
+    );
+  }
+
+  const [newAlloc] = await conn.execute(
+    `INSERT INTO room_allocations (event_id, room_id, participant_id, is_active, allocated_by)
+     VALUES (?, ?, ?, 1, ?)`,
+    [eventId, targetRoomId, participantId, actorUserId]
+  );
+
+  await recordAudit({
+    actorUserId,
+    action: currentAlloc ? 'room_allocation.transferred' : 'room_allocation.assigned',
+    entityType: 'room_allocation',
+    entityId: newAlloc.insertId,
+    summary: {
+      event_id: Number(eventId),
+      participant_id: Number(participantId),
+      from_room_id: currentAlloc ? Number(currentAlloc.room_id) : null,
+      to_room_id: Number(targetRoomId),
+      reason
+    },
+    ipAddress,
+    conn
+  });
+
+  return {
+    allocation_id: newAlloc.insertId,
+    event_id: Number(eventId),
+    participant_id: Number(participantId),
+    from_room_id: currentAlloc ? Number(currentAlloc.room_id) : null,
+    to_room_id: Number(targetRoomId),
+    room_id: Number(targetRoomId),
+    room_name: targetRoom.room_name,
+    changed: true
+  };
+}
+
+/**
+ * Checks in an invited or exception teacher inside an active transaction, confirming
+ * their invitation and optionally allocating a room. Shared by logistics check-in and unified attendance.
+ */
+async function checkInParticipantTx({
+  conn,
+  event,
+  invitationId = null,
+  teacherIdInput = null,
+  requestedType = 'invitee',
+  roomId = null,
+  notes = null,
+  actorUserId,
+  ipAddress = null
+}) {
+  const eventId = Number(event.id);
+  let invitation = null;
+  if (invitationId) {
+    const [invRows] = await conn.execute(
+      `SELECT id, event_id, teacher_id, school_id_snapshot, school_category_id_snapshot, invitation_status
+       FROM training_invitations
+       WHERE id = ? AND event_id = ?
+       LIMIT 1 FOR UPDATE`,
+      [invitationId, eventId]
+    );
+    invitation = invRows[0];
+    if (!invitation) {
+      throw new AppError(404, 'INVITATION_NOT_FOUND', 'Training invitation not found for this event.');
+    }
+  } else if (teacherIdInput) {
+    const [invRows] = await conn.execute(
+      `SELECT id, event_id, teacher_id, school_id_snapshot, school_category_id_snapshot, invitation_status
+       FROM training_invitations
+       WHERE event_id = ? AND teacher_id = ?
+       LIMIT 1 FOR UPDATE`,
+      [eventId, teacherIdInput]
+    );
+    invitation = invRows[0] || null;
+  }
+
+  let teacherId;
+  let schoolIdSnapshot;
+  let categoryIdSnapshot;
+  let participationType;
+  let linkedInvitationId = null;
+
+  if (invitation) {
+    if (invitation.invitation_status === 'replaced') {
+      throw new AppError(409, 'INVITATION_REPLACED', 'This invitation has already been replaced by a substitute.');
+    }
+    if (invitation.invitation_status === 'cancelled') {
+      throw new AppError(409, 'INVITATION_CANCELLED', 'Cannot check in a cancelled invitation.');
+    }
+    teacherId = Number(invitation.teacher_id);
+    schoolIdSnapshot = Number(invitation.school_id_snapshot);
+    categoryIdSnapshot = Number(invitation.school_category_id_snapshot);
+    participationType = 'invitee';
+    linkedInvitationId = Number(invitation.id);
+  } else {
+    if (requestedType !== 'exception') {
+      throw new AppError(
+        422,
+        'INVITATION_REQUIRED',
+        'Teacher is not on the invitation list. Register a substitution or pass participation_type="exception".'
+      );
+    }
+    const [tRows] = await conn.execute(
+      `SELECT t.id, t.school_id, t.school_category_id, t.is_active, s.county_id, s.is_active AS school_active
+       FROM teachers t
+       INNER JOIN schools s ON s.id = t.school_id
+       WHERE t.id = ?
+       LIMIT 1`,
+      [teacherIdInput]
+    );
+    const t = tRows[0];
+    if (!t || !t.is_active || !t.school_active) {
+      throw new AppError(422, 'INVALID_TEACHER', 'Teacher does not exist or is inactive.');
+    }
+    if (Number(t.county_id) !== Number(event.county_id)) {
+      throw new AppError(422, 'TEACHER_COUNTY_MISMATCH', 'Teacher does not belong to this event county.');
+    }
+    teacherId = Number(t.id);
+    schoolIdSnapshot = Number(t.school_id);
+    categoryIdSnapshot = Number(t.school_category_id);
+    participationType = 'exception';
+  }
+
+  const [dupCheckIn] = await conn.execute(
+    'SELECT id FROM training_participants WHERE event_id = ? AND teacher_id = ? LIMIT 1',
+    [eventId, teacherId]
+  );
+  if (dupCheckIn.length > 0) {
+    throw new AppError(409, 'ALREADY_CHECKED_IN', 'This teacher is already checked in for this event.');
+  }
+
+  const nowUtc = toMysqlUtcDatetime();
+  const [partRes] = await conn.execute(
+    `INSERT INTO training_participants
+     (event_id, invitation_id, teacher_id, school_id_snapshot, school_category_id_snapshot,
+      participation_type, checked_in_at, checked_in_by, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [eventId, linkedInvitationId, teacherId, schoolIdSnapshot, categoryIdSnapshot, participationType, nowUtc, actorUserId, notes]
+  );
+  const participantId = partRes.insertId;
+
+  if (linkedInvitationId && invitation.invitation_status === 'invited') {
+    await conn.execute("UPDATE training_invitations SET invitation_status = 'confirmed' WHERE id = ?", [
+      linkedInvitationId
+    ]);
+  }
+
+  let allocation = null;
+  if (roomId) {
+    allocation = await allocateParticipantToRoomTx({
+      conn,
+      eventId,
+      roomId,
+      participantId,
+      participantCategoryId: categoryIdSnapshot,
+      actorUserId
+    });
+  }
+
+  await recordAudit({
+    actorUserId,
+    action: 'training_participant.checked_in',
+    entityType: 'training_participant',
+    entityId: participantId,
+    summary: {
+      event_id: eventId,
+      teacher_id: teacherId,
+      participation_type: participationType,
+      room_id: allocation ? allocation.room_id : null
+    },
+    ipAddress,
+    conn
+  });
+
+  return {
+    id: participantId,
+    event_id: eventId,
+    invitation_id: linkedInvitationId,
+    teacher_id: teacherId,
+    school_id_snapshot: schoolIdSnapshot,
+    school_category_id_snapshot: categoryIdSnapshot,
+    participation_type: participationType,
+    room_allocation: allocation
+  };
+}
+
 async function getEventLogisticsSummary(eventId, { user } = {}) {
   const event = await fetchEventOrThrow(eventId);
   if (user) assertEventScope(user, event);
@@ -322,138 +578,17 @@ async function checkInParticipant({ eventId, data, user, ipAddress }) {
       throw new AppError(409, 'EVENT_NOT_OPEN', `Cannot check in participants for a ${event.status} event.`);
     }
 
-    let invitation = null;
-    if (invitationId) {
-      const [invRows] = await conn.execute(
-        `SELECT id, event_id, teacher_id, school_id_snapshot, school_category_id_snapshot, invitation_status
-         FROM training_invitations
-         WHERE id = ? AND event_id = ?
-         LIMIT 1 FOR UPDATE`,
-        [invitationId, eventId]
-      );
-      invitation = invRows[0];
-      if (!invitation) {
-        throw new AppError(404, 'INVITATION_NOT_FOUND', 'Training invitation not found for this event.');
-      }
-    } else if (teacherIdInput) {
-      const [invRows] = await conn.execute(
-        `SELECT id, event_id, teacher_id, school_id_snapshot, school_category_id_snapshot, invitation_status
-         FROM training_invitations
-         WHERE event_id = ? AND teacher_id = ?
-         LIMIT 1 FOR UPDATE`,
-        [eventId, teacherIdInput]
-      );
-      invitation = invRows[0] || null;
-    }
-
-    let teacherId;
-    let schoolIdSnapshot;
-    let categoryIdSnapshot;
-    let participationType;
-    let linkedInvitationId = null;
-
-    if (invitation) {
-      if (invitation.invitation_status === 'replaced') {
-        throw new AppError(409, 'INVITATION_REPLACED', 'This invitation has already been replaced by a substitute.');
-      }
-      if (invitation.invitation_status === 'cancelled') {
-        throw new AppError(409, 'INVITATION_CANCELLED', 'Cannot check in a cancelled invitation.');
-      }
-      teacherId = Number(invitation.teacher_id);
-      schoolIdSnapshot = Number(invitation.school_id_snapshot);
-      categoryIdSnapshot = Number(invitation.school_category_id_snapshot);
-      participationType = 'invitee';
-      linkedInvitationId = Number(invitation.id);
-    } else {
-      if (requestedType !== 'exception') {
-        throw new AppError(
-          422,
-          'INVITATION_REQUIRED',
-          'Teacher is not on the invitation list. Register a substitution or pass participation_type="exception".'
-        );
-      }
-      const [tRows] = await conn.execute(
-        `SELECT t.id, t.school_id, t.school_category_id, t.is_active, s.county_id, s.is_active AS school_active
-         FROM teachers t
-         INNER JOIN schools s ON s.id = t.school_id
-         WHERE t.id = ?
-         LIMIT 1`,
-        [teacherIdInput]
-      );
-      const t = tRows[0];
-      if (!t || !t.is_active || !t.school_active) {
-        throw new AppError(422, 'INVALID_TEACHER', 'Teacher does not exist or is inactive.');
-      }
-      if (Number(t.county_id) !== Number(event.county_id)) {
-        throw new AppError(422, 'TEACHER_COUNTY_MISMATCH', 'Teacher does not belong to this event county.');
-      }
-      teacherId = Number(t.id);
-      schoolIdSnapshot = Number(t.school_id);
-      categoryIdSnapshot = Number(t.school_category_id);
-      participationType = 'exception';
-    }
-
-    const [dupCheckIn] = await conn.execute(
-      'SELECT id FROM training_participants WHERE event_id = ? AND teacher_id = ? LIMIT 1',
-      [eventId, teacherId]
-    );
-    if (dupCheckIn.length > 0) {
-      throw new AppError(409, 'ALREADY_CHECKED_IN', 'This teacher is already checked in for this event.');
-    }
-
-    const nowUtc = toMysqlUtcDatetime();
-    const [partRes] = await conn.execute(
-      `INSERT INTO training_participants
-       (event_id, invitation_id, teacher_id, school_id_snapshot, school_category_id_snapshot,
-        participation_type, checked_in_at, checked_in_by, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [eventId, linkedInvitationId, teacherId, schoolIdSnapshot, categoryIdSnapshot, participationType, nowUtc, user.id, notes]
-    );
-    const participantId = partRes.insertId;
-
-    if (linkedInvitationId && invitation.invitation_status === 'invited') {
-      await conn.execute("UPDATE training_invitations SET invitation_status = 'confirmed' WHERE id = ?", [
-        linkedInvitationId
-      ]);
-    }
-
-    let allocation = null;
-    if (roomId) {
-      allocation = await allocateParticipantToRoomTx({
-        conn,
-        eventId,
-        roomId,
-        participantId,
-        participantCategoryId: categoryIdSnapshot,
-        actorUserId: user.id
-      });
-    }
-
-    await recordAudit({
+    return checkInParticipantTx({
+      conn,
+      event,
+      invitationId,
+      teacherIdInput,
+      requestedType,
+      roomId,
+      notes,
       actorUserId: user.id,
-      action: 'training_participant.checked_in',
-      entityType: 'training_participant',
-      entityId: participantId,
-      summary: {
-        event_id: Number(eventId),
-        teacher_id: teacherId,
-        participation_type: participationType,
-        room_id: allocation ? allocation.room_id : null
-      },
-      ipAddress,
-      conn
+      ipAddress
     });
-
-    return {
-      id: participantId,
-      event_id: Number(eventId),
-      invitation_id: linkedInvitationId,
-      teacher_id: teacherId,
-      school_id_snapshot: schoolIdSnapshot,
-      school_category_id_snapshot: categoryIdSnapshot,
-      participation_type: participationType,
-      room_allocation: allocation
-    };
   });
 }
 
@@ -613,81 +748,17 @@ async function transferParticipantRoom({ eventId, participantId, data, user, ipA
       throw new AppError(404, 'PARTICIPANT_NOT_FOUND', 'Checked-in participant not found for this event.');
     }
 
-    const [activeAllocRows] = await conn.execute(
-      `SELECT id, room_id
-       FROM room_allocations
-       WHERE event_id = ? AND participant_id = ? AND is_active = 1
-       LIMIT 1 FOR UPDATE`,
-      [eventId, participantId]
-    );
-    const currentAlloc = activeAllocRows[0] || null;
-    if (currentAlloc && Number(currentAlloc.room_id) === targetRoomId) {
-      throw new AppError(409, 'ALREADY_IN_ROOM', 'Participant is already allocated to this room.');
-    }
-
-    // Lock & validate target room BEFORE releasing old allocation so failed capacity check changes nothing
-    const [targetRoomRows] = await conn.execute(
-      `SELECT id, room_name, capacity, school_category_id, is_active
-       FROM training_rooms
-       WHERE id = ? AND event_id = ?
-       LIMIT 1 FOR UPDATE`,
-      [targetRoomId, eventId]
-    );
-    const targetRoom = targetRoomRows[0];
-    if (!targetRoom || !targetRoom.is_active) {
-      throw new AppError(422, 'INVALID_ROOM', 'Target training room does not exist or is inactive.');
-    }
-    if (targetRoom.school_category_id && Number(targetRoom.school_category_id) !== Number(participant.school_category_id_snapshot)) {
-      throw new AppError(422, 'ROOM_CATEGORY_MISMATCH', `Room "${targetRoom.room_name}" is restricted to a different school category.`);
-    }
-
-    const [occRows] = await conn.execute(
-      'SELECT COUNT(*) AS occupied FROM room_allocations WHERE room_id = ? AND is_active = 1',
-      [targetRoomId]
-    );
-    const occupied = Number(occRows[0]?.occupied || 0);
-    if (occupied >= Number(targetRoom.capacity)) {
-      throw new AppError(409, 'CAPACITY_EXCEEDED', `Room "${targetRoom.room_name}" capacity reached (${occupied}/${targetRoom.capacity}).`);
-    }
-
-    const nowUtc = toMysqlUtcDatetime();
-    if (currentAlloc) {
-      await conn.execute(
-        'UPDATE room_allocations SET is_active = 0, released_at = ?, release_reason = ? WHERE id = ?',
-        [nowUtc, reason, currentAlloc.id]
-      );
-    }
-
-    const [newAlloc] = await conn.execute(
-      `INSERT INTO room_allocations (event_id, room_id, participant_id, is_active, allocated_by)
-       VALUES (?, ?, ?, 1, ?)`,
-      [eventId, targetRoomId, participantId, user.id]
-    );
-
-    await recordAudit({
+    return assignOrTransferParticipantRoomTx({
+      conn,
+      eventId,
+      participantId,
+      participantCategoryId: participant.school_category_id_snapshot,
+      targetRoomId,
       actorUserId: user.id,
-      action: 'room_allocation.transferred',
-      entityType: 'room_allocation',
-      entityId: newAlloc.insertId,
-      summary: {
-        event_id: Number(eventId),
-        participant_id: Number(participantId),
-        from_room_id: currentAlloc ? Number(currentAlloc.room_id) : null,
-        to_room_id: targetRoomId,
-        reason
-      },
-      ipAddress,
-      conn
+      reason,
+      throwIfSameRoom: true,
+      ipAddress
     });
-
-    return {
-      allocation_id: newAlloc.insertId,
-      event_id: Number(eventId),
-      participant_id: Number(participantId),
-      from_room_id: currentAlloc ? Number(currentAlloc.room_id) : null,
-      to_room_id: targetRoomId,
-      room_name: targetRoom.room_name
-    };
   });
 }
 
@@ -697,5 +768,8 @@ module.exports = {
   updateRoom,
   checkInParticipant,
   recordSubstitution,
-  transferParticipantRoom
+  transferParticipantRoom,
+  allocateParticipantToRoomTx,
+  assignOrTransferParticipantRoomTx,
+  checkInParticipantTx
 };

@@ -157,6 +157,8 @@ test('Security hardening, compression, session_version invalidation, and UI moti
     assert.match(dashRes.headers.get('cache-control') || '', /no-store/);
     const dashHtml = await dashRes.text();
     assert.match(dashHtml, /id="nav-toggle"/);
+    assert.match(dashHtml, /class="nav-group-trigger"/);
+    assert.match(dashHtml, /class="user-avatar"/);
     assert.match(dashHtml, /data-count-to="/);
     assert.match(dashHtml, /data-progress-pct="/);
     assert.match(dashHtml, /data-ring-pct="/);

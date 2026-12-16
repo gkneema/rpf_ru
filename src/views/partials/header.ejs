@@ -12,7 +12,10 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-row">
-        <a class="brand" href="<%= currentUser ? '/dashboard' : '/' %>">RU RPF</a>
+        <a class="brand" href="<%= currentUser ? '/dashboard' : '/' %>">
+          <span class="brand-mark" aria-hidden="true">RU</span>
+          <span class="brand-title">RU RPF</span>
+        </a>
         <% if (currentUser) { %>
           <button
             id="nav-toggle"
@@ -25,56 +28,134 @@
         <% } %>
       </div>
       <% if (currentUser) { %>
+        <%
+          const pathNow = typeof currentPath === 'string' ? currentPath : '/';
+          const canSchools = userPermissions.has('schools:view') || userPermissions.has('schools:write');
+          const canTeachers = userPermissions.has('teachers:view') || userPermissions.has('teachers:write');
+          const canImports = userPermissions.has('imports:run');
+          const showRegisters = canSchools || canTeachers || canImports;
+          const isRegistersActive =
+            pathNow.startsWith('/schools') || pathNow.startsWith('/teachers') || pathNow.startsWith('/imports');
+
+          const canTraining = userPermissions.has('training:view') || userPermissions.has('training:write');
+          const canVisits = userPermissions.has('visits:view') || userPermissions.has('visits:write') || userPermissions.has('visits:exception');
+          const canCascading = userPermissions.has('cascading:view') || userPermissions.has('cascading:write');
+          const showOperations = canTraining || canVisits || canCascading;
+          const isOperationsActive =
+            pathNow.startsWith('/training-events') || pathNow.startsWith('/visits') || pathNow.startsWith('/cascading');
+
+          const showReports =
+            userPermissions.has('reports:view') || userPermissions.has('reports:submit') || userPermissions.has('reports:approve');
+          const isReportsActive = pathNow.startsWith('/reports');
+
+          const canCounties = userPermissions.has('counties:view') || userPermissions.has('counties:manage');
+          const canTargets = userPermissions.has('targets:view') || userPermissions.has('targets:manage');
+          const canUsers = userPermissions.has('users:manage');
+          const canSettings = userPermissions.has('settings:manage');
+          const canAudit = userPermissions.has('audit:view');
+          const showAdmin = canCounties || canTargets || canUsers || canSettings || canAudit;
+          const isAdminActive = pathNow.startsWith('/admin/');
+
+          const isDashboardActive = pathNow === '/dashboard';
+          const isAlertsActive = pathNow.startsWith('/notifications');
+          const initials = (currentUser.fullName || 'U').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+        %>
         <div id="nav-drawer" class="nav-drawer">
           <nav class="nav-links" aria-label="Main navigation">
-            <a href="/dashboard">Dashboard</a>
-            <% if (userPermissions.has('schools:view') || userPermissions.has('schools:write')) { %>
-              <a href="/schools">Schools</a>
+            <a href="/dashboard" class="nav-item <%= isDashboardActive ? 'is-active' : '' %>">Dashboard</a>
+
+            <% if (showRegisters) { %>
+              <div class="nav-group <%= isRegistersActive ? 'is-active' : '' %>">
+                <button type="button" class="nav-group-trigger" aria-expanded="false" aria-haspopup="true">
+                  <span>Registers</span>
+                  <span class="nav-caret" aria-hidden="true">&#9662;</span>
+                </button>
+                <div class="nav-dropdown" role="menu">
+                  <% if (canSchools) { %>
+                    <a href="/schools" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/schools') ? 'is-active' : '' %>">Schools</a>
+                  <% } %>
+                  <% if (canTeachers) { %>
+                    <a href="/teachers" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/teachers') ? 'is-active' : '' %>">Teachers</a>
+                  <% } %>
+                  <% if (canImports) { %>
+                    <a href="/imports" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/imports') ? 'is-active' : '' %>">Bulk Imports</a>
+                  <% } %>
+                </div>
+              </div>
             <% } %>
-            <% if (userPermissions.has('teachers:view') || userPermissions.has('teachers:write')) { %>
-              <a href="/teachers">Teachers</a>
+
+            <% if (showOperations) { %>
+              <div class="nav-group <%= isOperationsActive ? 'is-active' : '' %>">
+                <button type="button" class="nav-group-trigger" aria-expanded="false" aria-haspopup="true">
+                  <span>Operations</span>
+                  <span class="nav-caret" aria-hidden="true">&#9662;</span>
+                </button>
+                <div class="nav-dropdown" role="menu">
+                  <% if (canTraining) { %>
+                    <a href="/training-events" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/training-events') ? 'is-active' : '' %>">Training Events</a>
+                  <% } %>
+                  <% if (canVisits) { %>
+                    <a href="/visits" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/visits') ? 'is-active' : '' %>">School Visits</a>
+                  <% } %>
+                  <% if (canCascading) { %>
+                    <a href="/cascading" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/cascading') ? 'is-active' : '' %>">Curriculum Cascading</a>
+                  <% } %>
+                </div>
+              </div>
             <% } %>
-            <% if (userPermissions.has('imports:run')) { %>
-              <a href="/imports">Imports</a>
+
+            <% if (showReports) { %>
+              <a href="/reports" class="nav-item <%= isReportsActive ? 'is-active' : '' %>">Reports</a>
             <% } %>
-            <% if (userPermissions.has('training:view') || userPermissions.has('training:write')) { %>
-              <a href="/training-events">Training</a>
-            <% } %>
-            <% if (userPermissions.has('visits:view') || userPermissions.has('visits:write') || userPermissions.has('visits:exception')) { %>
-              <a href="/visits">Visits</a>
-            <% } %>
-            <% if (userPermissions.has('cascading:view') || userPermissions.has('cascading:write')) { %>
-              <a href="/cascading">Cascading</a>
-            <% } %>
-            <% if (userPermissions.has('reports:view') || userPermissions.has('reports:submit') || userPermissions.has('reports:approve')) { %>
-              <a href="/reports">Reports</a>
-            <% } %>
-            <a href="/notifications">Alerts<% if (unreadNotifications > 0) { %> (<%= unreadNotifications %>)<% } %></a>
-            <% if (userPermissions.has('counties:view') || userPermissions.has('counties:manage')) { %>
-              <a href="/admin/counties">Counties</a>
-            <% } %>
-            <% if (userPermissions.has('targets:view') || userPermissions.has('targets:manage')) { %>
-              <a href="/admin/targets">Targets</a>
-            <% } %>
-            <% if (userPermissions.has('users:manage')) { %>
-              <a href="/admin/users">Users &amp; Roles</a>
-            <% } %>
-            <% if (userPermissions.has('settings:manage')) { %>
-              <a href="/admin/settings">Settings</a>
-            <% } %>
-            <% if (userPermissions.has('audit:view')) { %>
-              <a href="/admin/audit-logs">Audit Logs</a>
+
+            <% if (showAdmin) { %>
+              <div class="nav-group <%= isAdminActive ? 'is-active' : '' %>">
+                <button type="button" class="nav-group-trigger" aria-expanded="false" aria-haspopup="true">
+                  <span>Admin</span>
+                  <span class="nav-caret" aria-hidden="true">&#9662;</span>
+                </button>
+                <div class="nav-dropdown" role="menu">
+                  <% if (canCounties) { %>
+                    <a href="/admin/counties" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/admin/counties') ? 'is-active' : '' %>">Counties &amp; Trainers</a>
+                  <% } %>
+                  <% if (canTargets) { %>
+                    <a href="/admin/targets" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/admin/targets') ? 'is-active' : '' %>">Project Targets</a>
+                  <% } %>
+                  <% if (canUsers) { %>
+                    <a href="/admin/users" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/admin/users') ? 'is-active' : '' %>">Users &amp; Roles</a>
+                  <% } %>
+                  <% if (canSettings) { %>
+                    <a href="/admin/settings" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/admin/settings') ? 'is-active' : '' %>">Settings</a>
+                  <% } %>
+                  <% if (canAudit) { %>
+                    <a href="/admin/audit-logs" role="menuitem" class="nav-dropdown-link <%= pathNow.startsWith('/admin/audit-logs') ? 'is-active' : '' %>">Audit Logs</a>
+                  <% } %>
+                </div>
+              </div>
             <% } %>
           </nav>
+
           <div class="user-bar">
-            <span class="user-meta">
-              <strong><%= currentUser.fullName %></strong>
-              (<%= currentUser.roleNames.join(', ') || currentUser.scopeType %>)
-            </span>
-            <form method="POST" action="/logout" class="inline-form">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="btn btn-secondary">Sign Out</button>
-            </form>
+            <a href="/notifications" class="nav-alerts <%= isAlertsActive ? 'is-active' : '' %> <%= unreadNotifications > 0 ? 'has-unread' : '' %>">
+              Alerts (<%= unreadNotifications %>)
+            </a>
+            <div class="nav-group nav-account">
+              <button type="button" class="nav-group-trigger user-chip" aria-expanded="false" aria-haspopup="true">
+                <span class="user-avatar" aria-hidden="true"><%= initials %></span>
+                <span class="user-name"><%= currentUser.fullName %></span>
+                <span class="nav-caret" aria-hidden="true">&#9662;</span>
+              </button>
+              <div class="nav-dropdown nav-dropdown-right" role="menu">
+                <div class="nav-dropdown-header">
+                  <strong><%= currentUser.fullName %></strong>
+                  <span><%= currentUser.roleNames.join(', ') || currentUser.scopeType %></span>
+                </div>
+                <form method="POST" action="/logout" class="dropdown-logout-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="nav-dropdown-action">Sign Out</button>
+                </form>
+              </div>
+            </div>
           </div>
         </div>
       <% } %>

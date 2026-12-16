@@ -4,6 +4,7 @@ node_modules/
 !.env.example
 storage/uploads/*
 !storage/uploads/.gitkeep
+backups/
 *.log
 .DS_Store
 Thumbs.db

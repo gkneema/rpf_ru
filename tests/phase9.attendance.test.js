@@ -225,6 +225,94 @@ test('Phase 9 Daily Attendance: bulk roll call, silent overwrite block, audited 
     assert.equal(silentOverwriteRes.status, 409);
     assert.equal((await silentOverwriteRes.json()).error.code, 'ATTENDANCE_ALREADY_RECORDED');
 
+    // 3b. Unified Day-of-Event Roll Call + Room Assignment (mark attendance & assign specific rooms together)
+    const extraTeachers = [];
+    for (const label of ['Four', 'Five']) {
+      const t = (
+        await (
+          await fetch(`${baseUrl}/api/v1/teachers`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: admin.cookie, 'x-csrf-token': admin.csrfToken },
+            body: JSON.stringify({ school_id: school.id, full_name: `Att Teacher ${label} ${suffix}` })
+          })
+        ).json()
+      ).data;
+      createdTeacherIds.push(t.id);
+      extraTeachers.push(t);
+    }
+
+    const extraInvRes = await fetch(`${baseUrl}/api/v1/training-events/${event.id}/invitations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: admin.cookie, 'x-csrf-token': admin.csrfToken },
+      body: JSON.stringify({ teacher_ids: extraTeachers.map((t) => t.id) })
+    });
+    assert.equal(extraInvRes.status, 201);
+    const [inv4, inv5] = (await extraInvRes.json()).data.invitations;
+
+    // Create a strict 1-seat room alongside default Room 1/2/3
+    const cap1RoomRes = await fetch(`${baseUrl}/api/v1/logistics/events/${event.id}/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: logAdmin.cookie, 'x-csrf-token': logAdmin.csrfToken },
+      body: JSON.stringify({ room_name: 'Cap1 Hall', capacity: 1 })
+    });
+    assert.equal(cap1RoomRes.status, 201);
+    const cap1Room = (await cap1RoomRes.json()).data;
+
+    const regUnifiedBefore = (
+      await (await fetch(`${baseUrl}/api/v1/attendance/events/${event.id}`, { headers: { Cookie: logAdmin.cookie } })).json()
+    ).data;
+    assert.ok(regUnifiedBefore.rooms.some((r) => r.room_name === 'Room 1' && r.capacity === 50));
+    assert.ok(regUnifiedBefore.rooms.some((r) => r.room_name === 'Room 3' && r.capacity === 46));
+    assert.equal(regUnifiedBefore.pending_invitations.length, 2);
+    const room2 = regUnifiedBefore.rooms.find((r) => r.room_name === 'Room 2');
+    const room3 = regUnifiedBefore.rooms.find((r) => r.room_name === 'Room 3');
+
+    // Logistics Admin checks in & marks Teacher Four Present in Cap1 Hall AND assigns p1 into Room 2 in one atomic request
+    const unifiedRes = await fetch(`${baseUrl}/api/v1/attendance/events/${event.id}/days/${day1.id}/mark-with-rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: logAdmin.cookie, 'x-csrf-token': logAdmin.csrfToken },
+      body: JSON.stringify({
+        entries: [
+          { invitation_id: inv4.id, room_id: cap1Room.id, status: 'Present' },
+          { participant_id: p1.id, room_id: room2.id }
+        ]
+      })
+    });
+    assert.equal(unifiedRes.status, 201);
+    const unifiedData = (await unifiedRes.json()).data;
+    assert.equal(unifiedData.checked_in_count, 1);
+    assert.equal(unifiedData.room_assigned_count, 2);
+    assert.equal(unifiedData.attendance_recorded_count, 1);
+
+    // Assigning Teacher Five to now-full Cap1 Hall fails atomically (409 CAPACITY_EXCEEDED) without leaving ghost check-in
+    const capFailRes = await fetch(`${baseUrl}/api/v1/attendance/events/${event.id}/days/${day1.id}/mark-with-rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: logAdmin.cookie, 'x-csrf-token': logAdmin.csrfToken },
+      body: JSON.stringify({
+        entries: [{ invitation_id: inv5.id, room_id: cap1Room.id, status: 'Present' }]
+      })
+    });
+    assert.equal(capFailRes.status, 409);
+    assert.equal((await capFailRes.json()).error.code, 'CAPACITY_EXCEEDED');
+
+    // Assigning Teacher Five into Room 3 succeeds
+    const inv5Res = await fetch(`${baseUrl}/api/v1/attendance/events/${event.id}/days/${day1.id}/mark-with-rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: logAdmin.cookie, 'x-csrf-token': logAdmin.csrfToken },
+      body: JSON.stringify({
+        entries: [{ invitation_id: inv5.id, room_id: room3.id, status: 'Present' }]
+      })
+    });
+    assert.equal(inv5Res.status, 201);
+
+    const regUnifiedAfter = (
+      await (await fetch(`${baseUrl}/api/v1/attendance/events/${event.id}`, { headers: { Cookie: logAdmin.cookie } })).json()
+    ).data;
+    assert.equal(regUnifiedAfter.pending_invitations.length, 0);
+    const t4Row = regUnifiedAfter.participants.find((p) => p.teacher_id === extraTeachers[0].id);
+    assert.equal(t4Row.room_name, 'Cap1 Hall');
+    assert.equal(t4Row.meets_qualifying_threshold, true);
+
     // 4. Close event -> new Day 2 attendance blocked, but Overall Supervisor can still apply audited correction (FR-030)
     const closeRes = await fetch(`${baseUrl}/api/v1/training-events/${event.id}`, {
       method: 'PATCH',

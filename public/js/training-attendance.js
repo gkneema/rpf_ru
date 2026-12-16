@@ -1,6 +1,8 @@
 (function () {
   const feedback = document.getElementById('attendance-feedback');
   const markAllBtn = document.getElementById('btn-mark-all-present');
+  const bulkRoomSelect = document.getElementById('bulk-room-select');
+  const applyBulkRoomBtn = document.getElementById('btn-apply-bulk-room');
   const saveDayBtn = document.getElementById('btn-save-day-attendance');
 
   function showFeedback(message, isError) {
@@ -42,28 +44,55 @@
     });
   }
 
-  if (saveDayBtn) {
-    saveDayBtn.addEventListener('click', async () => {
-      const records = [];
-      document.querySelectorAll('.js-unmarked-status').forEach((sel) => {
-        if (sel.value) {
-          records.push({
-            participant_id: Number(sel.dataset.participantId),
-            status: sel.value
-          });
-        }
-      });
-      if (records.length === 0) {
-        showFeedback('Select an attendance status for at least one unmarked participant.', true);
+  if (applyBulkRoomBtn && bulkRoomSelect) {
+    applyBulkRoomBtn.addEventListener('click', () => {
+      const targetRoom = bulkRoomSelect.value;
+      if (!targetRoom) {
+        showFeedback('Select a target room first.', true);
         return;
       }
+      document.querySelectorAll('.js-row-room').forEach((sel) => {
+        if (!sel.value) sel.value = targetRoom;
+      });
+    });
+  }
+
+  if (saveDayBtn) {
+    saveDayBtn.addEventListener('click', async () => {
+      const entries = [];
+      document.querySelectorAll('tr[data-row-kind]').forEach((row) => {
+        const participantId = row.dataset.participantId ? Number(row.dataset.participantId) : null;
+        const invitationId = row.dataset.invitationId ? Number(row.dataset.invitationId) : null;
+        const statusSel = row.querySelector('.js-unmarked-status');
+        const roomSel = row.querySelector('.js-row-room');
+
+        const statusVal = statusSel?.value ? String(statusSel.value).trim() : '';
+        const roomVal = roomSel?.value ? Number(roomSel.value) : null;
+        const initialRoom = roomSel?.dataset.initialRoomId ? Number(roomSel.dataset.initialRoomId) : null;
+        const roomChanged = Boolean(roomVal && roomVal !== initialRoom);
+
+        if (statusVal || roomChanged) {
+          const entry = {};
+          if (participantId) entry.participant_id = participantId;
+          else if (invitationId) entry.invitation_id = invitationId;
+          if (statusVal) entry.status = statusVal;
+          if (roomChanged) entry.room_id = roomVal;
+          entries.push(entry);
+        }
+      });
+
+      if (entries.length === 0) {
+        showFeedback('Select an attendance status or room assignment for at least one teacher.', true);
+        return;
+      }
+
       const eventId = saveDayBtn.dataset.eventId;
       const dayId = saveDayBtn.dataset.dayId;
       const data = await apiRequest(
-        `/api/v1/attendance/events/${eventId}/days/${dayId}`,
+        `/api/v1/attendance/events/${eventId}/days/${dayId}/mark-with-rooms`,
         'POST',
         saveDayBtn.dataset.csrf,
-        { records }
+        { entries }
       );
       if (data) window.location.reload();
     });

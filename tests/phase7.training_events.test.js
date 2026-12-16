@@ -6,6 +6,7 @@ const { runMigrations } = require('../database/migrate');
 const { seed: seedRolesPermissions } = require('../database/seeds/001_roles_permissions');
 const { seed: seedGovernance } = require('../database/seeds/002_governance_defaults');
 const { computeDateRangeDays } = require('../src/modules/training/training.service');
+const { buildXlsxBuffer } = require('../src/utils/spreadsheet');
 
 function extractCookie(setCookieHeader) {
   if (!setCookieHeader) return '';
@@ -135,6 +136,95 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     createdEventIds.push(initialEvent.id);
     assert.equal(initialEvent.duration_days, 3);
     assert.equal(initialEvent.days.length, 3);
+    assert.equal(initialEvent.rooms.length, 3);
+    assert.deepEqual(
+      initialEvent.rooms.map((r) => ({ name: r.room_name, cap: r.capacity })),
+      [
+        { name: 'Room 1', cap: 50 },
+        { name: 'Room 2', cap: 50 },
+        { name: 'Room 3', cap: 46 }
+      ]
+    );
+
+    // 1b. Past vs Future timeframe filtering & custom rooms validation
+    const pastEvRes = await fetch(`${baseUrl}/api/v1/training-events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: admin.cookie,
+        'x-csrf-token': admin.csrfToken
+      },
+      body: JSON.stringify({
+        event_type: 'initial',
+        county_id: countyA.id,
+        title: `Past Cohort ${suffix}`,
+        venue: 'Legacy Center',
+        start_date: '2020-01-10',
+        end_date: '2020-01-11'
+      })
+    });
+    assert.equal(pastEvRes.status, 201);
+    const pastEv = (await pastEvRes.json()).data;
+    createdEventIds.push(pastEv.id);
+
+    const futureEvRes = await fetch(`${baseUrl}/api/v1/training-events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: admin.cookie,
+        'x-csrf-token': admin.csrfToken
+      },
+      body: JSON.stringify({
+        event_type: 'initial',
+        county_id: countyA.id,
+        title: `Future Cohort ${suffix}`,
+        venue: 'Future Hall',
+        start_date: '2099-05-01',
+        end_date: '2099-05-02',
+        rooms: [
+          { room_name: 'Hall A', capacity: 60 },
+          { room_name: 'Hall B', capacity: 40 }
+        ]
+      })
+    });
+    assert.equal(futureEvRes.status, 201);
+    const futureEv = (await futureEvRes.json()).data;
+    createdEventIds.push(futureEv.id);
+    assert.equal(futureEv.rooms.length, 2);
+
+    const dupCustomRoomRes = await fetch(`${baseUrl}/api/v1/training-events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: admin.cookie,
+        'x-csrf-token': admin.csrfToken
+      },
+      body: JSON.stringify({
+        event_type: 'initial',
+        county_id: countyA.id,
+        title: `Dup Room Event ${suffix}`,
+        venue: 'Dup Venue',
+        start_date: '2099-06-01',
+        end_date: '2099-06-01',
+        rooms: [
+          { room_name: 'Room A', capacity: 30 },
+          { room_name: 'room a', capacity: 20 }
+        ]
+      })
+    });
+    assert.equal(dupCustomRoomRes.status, 409);
+
+    const futureList = (
+      await (await fetch(`${baseUrl}/api/v1/training-events?timeframe=future&search=${suffix}`, { headers: { Cookie: admin.cookie } })).json()
+    ).data;
+    assert.ok(futureList.some((e) => e.id === futureEv.id));
+    assert.ok(!futureList.some((e) => e.id === pastEv.id));
+
+    const pastList = (
+      await (await fetch(`${baseUrl}/api/v1/training-events?timeframe=past&search=${suffix}`, { headers: { Cookie: admin.cookie } })).json()
+    ).data;
+    assert.ok(pastList.some((e) => e.id === pastEv.id));
+    assert.ok(!pastList.some((e) => e.id === futureEv.id));
 
     // 2. Reschedule dates while planned -> training_days automatically synced to 2 days
     const rescheduleRes = await fetch(`${baseUrl}/api/v1/training-events/${initialEvent.id}`, {
@@ -311,6 +401,7 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     // 6. County Scoping (AC-17) & RBAC
     const roles = (await (await fetch(`${baseUrl}/api/v1/users/roles`, { headers: { Cookie: admin.cookie } })).json()).data;
     const mtRole = roles.find((r) => r.code === 'master_trainer');
+    const logRole = roles.find((r) => r.code === 'logistics_admin');
     const viewerRole = roles.find((r) => r.code === 'read_only_viewer');
 
     async function createUser(fullName, email, roleId, countyId) {
@@ -336,9 +427,150 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     }
 
     const mtBEmail = `mt-trn-b-${suffix}@example.test`;
+    const logAEmail = `log-trn-a-${suffix}@example.test`;
     const viewerAEmail = `viewer-trn-a-${suffix}@example.test`;
     await createUser('County B Trainer', mtBEmail, mtRole.id, countyB.id);
+    await createUser('County A Logistics', logAEmail, logRole.id, countyA.id);
     await createUser('County A Viewer', viewerAEmail, viewerRole.id, countyA.id);
+
+    const logA = await loginAs(baseUrl, logAEmail, 'Password123!');
+
+    // 6b. Full Event Editing & Excel/CSV Invited Teacher Import by Admin/Logistics
+    const editableRes = await fetch(`${baseUrl}/api/v1/training-events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: admin.cookie,
+        'x-csrf-token': admin.csrfToken
+      },
+      body: JSON.stringify({
+        event_type: 'initial',
+        county_id: countyB.id,
+        school_category_id: catPrimary.id,
+        title: `Draft Event ${suffix}`,
+        venue: 'Old Hall',
+        start_date: '2026-10-05',
+        end_date: '2026-10-06',
+        qualifying_days_required: 1
+      })
+    });
+    assert.equal(editableRes.status, 201);
+    const editableEvent = (await editableRes.json()).data;
+    createdEventIds.push(editableEvent.id);
+
+    // Edit county, category, venue, dates, qualifying days, and notes while planned
+    const fullEditRes = await fetch(`${baseUrl}/api/v1/training-events/${editableEvent.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: admin.cookie,
+        'x-csrf-token': admin.csrfToken
+      },
+      body: JSON.stringify({
+        county_id: countyA.id,
+        school_category_id: null,
+        title: `Edited County Event ${suffix}`,
+        venue: 'Updated Conference Hall',
+        start_date: '2026-10-10',
+        end_date: '2026-10-12',
+        qualifying_days_required: 2,
+        notes: 'Updated venue logistics'
+      })
+    });
+    assert.equal(fullEditRes.status, 200);
+    const editedEvent = (await fullEditRes.json()).data;
+    assert.equal(editedEvent.county_id, countyA.id);
+    assert.equal(editedEvent.school_category_id, null);
+    assert.equal(editedEvent.duration_days, 3);
+    assert.equal(editedEvent.qualifying_days_required, 2);
+    assert.equal(editedEvent.venue, 'Updated Conference Hall');
+
+    // Download invitation Excel template as Logistics Admin
+    const tplRes = await fetch(
+      `${baseUrl}/api/v1/training-events/${editableEvent.id}/invitations/import-template?format=xlsx`,
+      { headers: { Cookie: logA.cookie } }
+    );
+    assert.equal(tplRes.status, 200);
+    const tplBuf = Buffer.from(await tplRes.arrayBuffer());
+    assert.equal(tplBuf[0], 0x50);
+    assert.equal(tplBuf[1], 0x4b);
+
+    // Import invited teachers (.xlsx) as Logistics Admin:
+    // - Row 1: existing teacher (teacherA2)
+    // - Row 2: brand-new teacher at active County A school (schoolA1)
+    // - Row 3: invalid unknown school -> captured as row error without rolling back valid rows
+    const excelTsc = `TSC-EXC-${suffix}`.slice(0, 32);
+    const xlsxImportBuf = buildXlsxBuffer(
+      ['full_name', 'tsc_number', 'school_name', 'phone', 'email', 'notes'],
+      [
+        {
+          full_name: teacherA2.full_name,
+          tsc_number: teacherA2.tsc_number || '',
+          school_name: schoolA1.name,
+          phone: '',
+          email: '',
+          notes: 'Matched existing'
+        },
+        {
+          full_name: `Excel Imported Teacher ${suffix}`,
+          tsc_number: excelTsc,
+          school_name: schoolA1.name,
+          phone: '+254712998877',
+          email: `excel-teacher-${suffix}@example.test`,
+          notes: 'Created from sheet'
+        },
+        {
+          full_name: 'Missing School Row',
+          tsc_number: '',
+          school_name: `No Such School ${suffix}`,
+          phone: '',
+          email: '',
+          notes: ''
+        }
+      ],
+      'InvitedTeachers'
+    );
+
+    const importForm = new FormData();
+    importForm.append(
+      'file',
+      new Blob([xlsxImportBuf], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      }),
+      'invited_teachers.xlsx'
+    );
+    importForm.append('mode', 'commit');
+
+    const importRes = await fetch(`${baseUrl}/api/v1/training-events/${editableEvent.id}/invitations/import`, {
+      method: 'POST',
+      headers: {
+        Cookie: logA.cookie,
+        'x-csrf-token': logA.csrfToken
+      },
+      body: importForm
+    });
+    assert.equal(importRes.status, 201);
+    const importSummary = (await importRes.json()).data;
+    assert.equal(importSummary.invited, 2);
+    assert.equal(importSummary.created_teachers, 1);
+    assert.equal(importSummary.error_count, 1);
+
+    const [importedTeacherRow] = await query('SELECT id FROM teachers WHERE tsc_number = ? LIMIT 1', [excelTsc]);
+    assert.ok(importedTeacherRow);
+    createdTeacherIds.push(importedTeacherRow.id);
+
+    // Changing county after roster invitations exist returns 409 EVENT_HAS_ROSTER
+    const blockedCountyChange = await fetch(`${baseUrl}/api/v1/training-events/${editableEvent.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: admin.cookie,
+        'x-csrf-token': admin.csrfToken
+      },
+      body: JSON.stringify({ county_id: countyB.id })
+    });
+    assert.equal(blockedCountyChange.status, 409);
+    assert.equal((await blockedCountyChange.json()).error.code, 'EVENT_HAS_ROSTER');
 
     const mtB = await loginAs(baseUrl, mtBEmail, 'Password123!');
     assert.equal(
@@ -368,12 +600,33 @@ test('Phase 7 Training Events, Auto Days, Invitations, Historical Snapshots & Sc
     });
     assert.equal(viewerCreateRes.status, 403);
 
-    // 7. UI pages render cleanly with CSP compliance
-    for (const p of ['/training-events', `/training-events/${initialEvent.id}`]) {
+    const viewerImportForm = new FormData();
+    viewerImportForm.append('file', new Blob([xlsxImportBuf], { type: 'text/csv' }), 'denied.xlsx');
+    const viewerImportRes = await fetch(`${baseUrl}/api/v1/training-events/${editableEvent.id}/invitations/import`, {
+      method: 'POST',
+      headers: {
+        Cookie: viewerA.cookie,
+        'x-csrf-token': viewerA.csrfToken
+      },
+      body: viewerImportForm
+    });
+    assert.equal(viewerImportRes.status, 403);
+
+    // 7. UI pages render cleanly with CSP compliance + Past/Future sections, full edit form, & Excel import
+    for (const p of ['/training-events', `/training-events/${initialEvent.id}`, `/training-events/${editableEvent.id}`]) {
       const pageRes = await fetch(`${baseUrl}${p}`, { headers: { Cookie: admin.cookie } });
       assert.equal(pageRes.status, 200, `Expected 200 on ${p}`);
       const html = await pageRes.text();
       assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/i);
+      if (p === '/training-events') {
+        assert.match(html, /Future &amp; Active Training Events/);
+        assert.match(html, /Past Training Events/);
+        assert.match(html, /Room 1/);
+        assert.match(html, /value="46"/);
+      } else {
+        assert.match(html, /id="update-event-form"/);
+        assert.match(html, /id="import-invitations-form"/);
+      }
     }
   } finally {
     await new Promise((resolve) => server.close(resolve));

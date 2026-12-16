@@ -546,9 +546,10 @@ async function submitReport({ reportId, user, allowedCountyIds = null, ipAddress
       [reportId, nextVersion, JSON.stringify(snapshotPayload), user.id, nowUtc]
     );
 
-    await conn.execute('UPDATE reports SET status = ?, current_version = ? WHERE id = ?', [
+    await conn.execute('UPDATE reports SET status = ?, current_version = ?, updated_at = ? WHERE id = ?', [
       nextStatus,
       nextVersion,
+      nowUtc,
       reportId
     ]);
 
@@ -601,9 +602,9 @@ async function approveReport({ reportId, data = {}, user, ipAddress }) {
     const nowUtc = toMysqlUtcDatetime();
     await conn.execute(
       `UPDATE reports
-       SET status = 'Approved', is_locked = 1, approved_at = ?, approved_by = ?
+       SET status = 'Approved', is_locked = 1, approved_at = ?, approved_by = ?, updated_at = ?
        WHERE id = ?`,
-      [nowUtc, user.id, reportId]
+      [nowUtc, user.id, nowUtc, reportId]
     );
 
     await conn.execute(
@@ -664,8 +665,8 @@ async function returnReportForCorrection({ reportId, data = {}, user, ipAddress 
 
     const nowUtc = toMysqlUtcDatetime();
     await conn.execute(
-      `UPDATE reports SET status = 'Correction Required', is_locked = 0 WHERE id = ?`,
-      [reportId]
+      `UPDATE reports SET status = 'Correction Required', is_locked = 0, updated_at = ? WHERE id = ?`,
+      [nowUtc, reportId]
     );
 
     await conn.execute(
@@ -726,9 +727,9 @@ async function reopenApprovedReport({ reportId, data = {}, user, ipAddress }) {
     const nowUtc = toMysqlUtcDatetime();
     await conn.execute(
       `UPDATE reports
-       SET status = 'Correction Required', is_locked = 0, approved_at = NULL, approved_by = NULL
+       SET status = 'Correction Required', is_locked = 0, approved_at = NULL, approved_by = NULL, updated_at = ?
        WHERE id = ?`,
-      [reportId]
+      [nowUtc, reportId]
     );
 
     await conn.execute(

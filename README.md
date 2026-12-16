@@ -9,9 +9,8 @@ Built with **Node.js**, **Express.js**, **EJS**, and **MySQL 8.x** (`mysql2/prom
 <!-- AUTO:PHASE_STATUS:START -->
 - **Project Version:** `v1.0.0`
 - **Node.js Requirement:** `>=20.0.0`
-- **Latest Completed Phase:** **Phase 17** — Excel/CSV & PDF Exports for Dashboards and Registers (PASS (Cleared for Phase 18))
-- **Completed Phases:** 18 audited phase(s) (`Phase 0` through `Phase 17`)
-- **Next Cleared Phase:** Phase 18 — End-to-End Acceptance Verification (`AC-01`–`AC-18`), Performance Check, cPanel Deployment Runbook & Final Handover
+- **Latest Completed Phase:** **Phase 18** — End-to-End Acceptance, Scale QA, cPanel Runbook & Final Handover (PASS (Production Ready — All Phases 0–18 Complete))
+- **Completed Phases:** 19 audited phase(s) (`Phase 0` through `Phase 18`)
 <!-- AUTO:PHASE_STATUS:END -->
 
 ---
@@ -289,9 +288,11 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 | `npm run readme:update` | `node scripts/update-readme.js` |
 | `npm run readme:check` | `node scripts/update-readme.js --check` |
 | `npm run reminders:run` | `node scripts/send-reminders.js` |
+| `npm run backup` | `node scripts/backup-system.js` |
+| `npm run restore:verify` | `node scripts/verify-backup.js` |
 | `npm run hooks:install` | `node scripts/setup-hooks.js` |
 | `npm run prepare` | `node scripts/setup-hooks.js` |
-| `npm run test` | `node --test tests/*.test.js` |
+| `npm run test` | `node --test --test-concurrency=1 tests/*.test.js` |
 
 ### Automated Test Suites (`tests/`)
 - [`phase1.health.test.js`](tests/phase1.health.test.js)
@@ -303,6 +304,7 @@ The server listens on `http://localhost:3000` by default (configurable via `PORT
 - [`phase15.dashboard.test.js`](tests/phase15.dashboard.test.js)
 - [`phase16.notifications.test.js`](tests/phase16.notifications.test.js)
 - [`phase17.exports.test.js`](tests/phase17.exports.test.js)
+- [`phase18.acceptance_qa.test.js`](tests/phase18.acceptance_qa.test.js)
 - [`phase2.auth.test.js`](tests/phase2.auth.test.js)
 - [`phase2.security_ui.test.js`](tests/phase2.security_ui.test.js)
 - [`phase3.governance.test.js`](tests/phase3.governance.test.js)
@@ -342,6 +344,7 @@ This table is automatically generated from [`docs/audits/phase-*-audit.md`](docs
 | Phase 15 | Official Approved vs. Provisional Dashboards & Chart.js Analytics | Sec. 8, FR-064, FR-072, AC-17, Phase 0 #4, #14, #15 | 2026-12-09 | PASS (Cleared for Phase 16) | [phase-15-audit.md](docs/audits/phase-15-audit.md) |
 | Phase 16 | In-App Notifications, Optional SMTP Email & Overdue Reminder Cron CLI | FR-068, FR-069, FR-070, FR-071, Phase 0 Design Note #3 | 2026-12-09 | PASS (Cleared for Phase 17) | [phase-16-audit.md](docs/audits/phase-16-audit.md) |
 | Phase 17 | Excel/CSV & PDF Exports for Dashboards and Registers | FR-073, FR-074, Sec. 2 RBAC Matrix, Sec. 4 EAT Timestamp Formatting | 2026-12-09 | PASS (Cleared for Phase 18) | [phase-17-audit.md](docs/audits/phase-17-audit.md) |
+| Phase 18 | End-to-End Acceptance, Scale QA, cPanel Runbook & Final Handover | AC-01–AC-18, Sec. 11, Sec. 13, Sec. 14, Sec. 15.1, Sec. 16.1 | 2026-12-12 | PASS (Production Ready — All Phases 0–18 Complete) | [phase-18-audit.md](docs/audits/phase-18-audit.md) |
 <!-- AUTO:PHASE_HISTORY:END -->
 
 ---

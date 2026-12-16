@@ -35,6 +35,24 @@ router.post(
   })
 );
 
+router.post(
+  '/events/:eventId/days/:dayId/mark-with-rooms',
+  requireAuth,
+  requirePermission(['attendance:write', 'logistics:manage']),
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.eventId, 'eventId');
+    const dayId = parsePositiveInt(req.params.dayId, 'dayId');
+    const result = await attendanceService.recordDayAttendanceAndRooms({
+      eventId,
+      dayId,
+      data: req.body,
+      user: req.user,
+      ipAddress: req.ip
+    });
+    return sendSuccess(res, result, undefined, 201);
+  })
+);
+
 router.patch(
   '/events/:eventId/records/:attendanceId/correct',
   requireAuth,

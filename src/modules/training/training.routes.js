@@ -1,10 +1,17 @@
 const express = require('express');
 const { requireAuth, requirePermission } = require('../../middleware/auth');
 const { requireFields, parsePositiveInt } = require('../../middleware/validate');
+const { createMultipartUpload } = require('../../middleware/upload');
 const { asyncHandler, sendSuccess } = require('../../utils/apiResponse');
 const trainingService = require('./training.service');
 
 const router = express.Router();
+
+const uploadSpreadsheet = createMultipartUpload({
+  allowedExtensions: ['.csv', '.xlsx'],
+  maxFiles: 1,
+  required: true
+});
 
 router.get(
   '/',
@@ -58,6 +65,38 @@ router.patch(
       ipAddress: req.ip
     });
     return sendSuccess(res, updated);
+  })
+);
+
+router.get(
+  '/:id/invitations/import-template',
+  requireAuth,
+  requirePermission(['training:write', 'logistics:manage']),
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.id, 'eventId');
+    await trainingService.getTrainingEventById(eventId, { user: req.user });
+    const tpl = trainingService.getInvitationImportTemplate(req.query.format || 'xlsx');
+    res.setHeader('Content-Type', tpl.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${tpl.filename}"`);
+    return res.send(tpl.buffer);
+  })
+);
+
+router.post(
+  '/:id/invitations/import',
+  requireAuth,
+  requirePermission(['training:write', 'logistics:manage']),
+  uploadSpreadsheet,
+  asyncHandler(async (req, res) => {
+    const eventId = parsePositiveInt(req.params.id, 'eventId');
+    const result = await trainingService.importEventInvitations({
+      eventId,
+      file: req.uploadedFile,
+      mode: req.body?.mode || 'commit',
+      user: req.user,
+      ipAddress: req.ip
+    });
+    return sendSuccess(res, result, undefined, result.mode === 'commit' ? 201 : 200);
   })
 );
 

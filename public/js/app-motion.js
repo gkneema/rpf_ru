@@ -77,6 +77,41 @@
     });
   }
 
+  // Grouped dropdown menus (Registers, Operations, Admin, Account)
+  const navGroups = Array.from(document.querySelectorAll('.nav-group'));
+  function closeAllNavGroups(except = null) {
+    navGroups.forEach((group) => {
+      if (group === except) return;
+      group.classList.remove('is-open');
+      const trigger = group.querySelector('.nav-group-trigger');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  navGroups.forEach((group) => {
+    const trigger = group.querySelector('.nav-group-trigger');
+    if (!trigger) return;
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !group.classList.contains('is-open');
+      closeAllNavGroups(willOpen ? group : null);
+      group.classList.toggle('is-open', willOpen);
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('.nav-group')) {
+      closeAllNavGroups();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllNavGroups();
+    }
+  });
+
   // Animated numeric counter
   function animateCounter(el) {
     const rawTarget = Number(el.dataset.countTo || 0);

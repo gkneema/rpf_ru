@@ -19,8 +19,8 @@
     <% if (event.parent_event_title) { %>
       <span class="badge badge-info">Parent Initial Event: <%= event.parent_event_title %></span>
     <% } %>
-    <a href="/training-events/<%= event.id %>/logistics" class="btn btn-primary">Open Logistics &amp; Check-In Desk</a>
-    <a href="/training-events/<%= event.id %>/attendance" class="btn btn-secondary">Daily Attendance</a>
+    <a href="/training-events/<%= event.id %>/attendance" class="btn btn-primary">On-Site Attendance &amp; Room Assignment</a>
+    <a href="/training-events/<%= event.id %>/logistics" class="btn btn-secondary">Logistics &amp; Substitutions</a>
     <% if (event.event_type === 'initial' || event.parent_initial_event_id) { %>
       <a href="/training-events/<%= event.id %>/eligibility" class="btn btn-secondary">Review Eligibility</a>
     <% } %>
@@ -29,14 +29,66 @@
   <div id="event-detail-feedback" class="alert hidden" role="status"></div>
 
   <% if (canWrite) { %>
-    <form id="update-event-form" class="grid-form" data-event-id="<%= event.id %>" data-csrf="<%= csrfToken %>">
+    <form
+      id="update-event-form"
+      class="grid-form"
+      data-event-id="<%= event.id %>"
+      data-planned="<%= event.status === 'planned' ? '1' : '0' %>"
+      data-csrf="<%= csrfToken %>">
       <div>
         <label for="detail_title">Title</label>
-        <input id="detail_title" name="title" value="<%= event.title %>" required maxlength="180">
+        <input id="detail_title" name="title" value="<%= event.title %>" required minlength="3" maxlength="180">
       </div>
       <div>
-        <label for="detail_venue">Venue</label>
-        <input id="detail_venue" name="venue" value="<%= event.venue %>" required maxlength="180">
+        <label for="detail_venue">Event Venue</label>
+        <input id="detail_venue" name="venue" value="<%= event.venue %>" required minlength="2" maxlength="180">
+      </div>
+      <div>
+        <label for="detail_county_id">County <%= event.status !== 'planned' ? '(locked when active/closed)' : '' %></label>
+        <select id="detail_county_id" name="county_id" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+          <% for (const c of counties) { %>
+            <option value="<%= c.id %>" <%= Number(event.county_id) === Number(c.id) ? 'selected' : '' %>><%= c.code %> — <%= c.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="detail_category_id">School Category <%= event.status !== 'planned' ? '(locked)' : '' %></label>
+        <select id="detail_category_id" name="school_category_id" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+          <option value="" <%= !event.school_category_id ? 'selected' : '' %>>All Categories</option>
+          <% for (const cat of categories) { %>
+            <option value="<%= cat.id %>" <%= Number(event.school_category_id) === Number(cat.id) ? 'selected' : '' %>><%= cat.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="detail_event_type">Event Type <%= event.status !== 'planned' ? '(locked)' : '' %></label>
+        <select id="detail_event_type" name="event_type" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+          <option value="initial" <%= event.event_type === 'initial' ? 'selected' : '' %>>Initial Training</option>
+          <option value="review" <%= event.event_type === 'review' ? 'selected' : '' %>>Review Training</option>
+        </select>
+      </div>
+      <div>
+        <label for="detail_parent_event_id">Parent Initial Event <%= event.status !== 'planned' ? '(locked)' : '(for Review)' %></label>
+        <select id="detail_parent_event_id" name="parent_initial_event_id" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+          <option value="" <%= !event.parent_initial_event_id ? 'selected' : '' %>>None</option>
+          <% for (const ie of initialEvents) { %>
+            <% if (Number(ie.id) !== Number(event.id)) { %>
+              <option value="<%= ie.id %>" <%= Number(event.parent_initial_event_id) === Number(ie.id) ? 'selected' : '' %>><%= ie.county_code %> — <%= ie.title %> (<%= ie.start_date %>)</option>
+            <% } %>
+          <% } %>
+        </select>
+      </div>
+      <div>
+        <label for="detail_start_date">Start Date <%= event.status !== 'planned' ? '(locked when not planned)' : '' %></label>
+        <input id="detail_start_date" name="start_date" type="date" value="<%= event.start_date %>" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+      </div>
+      <div>
+        <label for="detail_end_date">End Date <%= event.status !== 'planned' ? '(locked when not planned)' : '' %></label>
+        <input id="detail_end_date" name="end_date" type="date" value="<%= event.end_date %>" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+      </div>
+      <div>
+        <label for="detail_qualifying_days">Qualifying Days Required</label>
+        <input id="detail_qualifying_days" name="qualifying_days_required" type="number" min="1" max="<%= Math.max(1, event.duration_days) %>" value="<%= event.qualifying_days_required %>" required>
       </div>
       <div>
         <label for="detail_status">Lifecycle Status</label>
@@ -47,30 +99,121 @@
           <option value="cancelled" <%= event.status === 'cancelled' ? 'selected' : '' %>>Cancelled</option>
         </select>
       </div>
-      <div>
-        <label for="detail_start_date">Start Date (editable while planned)</label>
-        <input id="detail_start_date" name="start_date" type="date" value="<%= event.start_date %>" <%= event.status !== 'planned' ? 'disabled' : '' %>>
-      </div>
-      <div>
-        <label for="detail_end_date">End Date (editable while planned)</label>
-        <input id="detail_end_date" name="end_date" type="date" value="<%= event.end_date %>" <%= event.status !== 'planned' ? 'disabled' : '' %>>
+      <div class="field-wide">
+        <label for="detail_notes">Notes</label>
+        <input id="detail_notes" name="notes" value="<%= event.notes || '' %>" maxlength="500" placeholder="Venue notes or operational guidance">
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary">Save Event</button>
+        <button type="submit" class="btn btn-primary">Save Event Changes</button>
       </div>
     </form>
   <% } %>
 </section>
 
 <section class="card reveal">
-  <p class="eyebrow">Auto-Generated Schedule</p>
+  <p class="eyebrow">Auto-Generated Schedule &amp; Venue Rooms</p>
   <h2>Training Days (<%= event.days.length %>)</h2>
   <div class="pill-list">
     <% for (const d of event.days) { %>
       <span class="badge badge-info">Day <%= d.day_number %>: <%= d.session_date %></span>
     <% } %>
   </div>
+
+  <h3>Configured Rooms (<%= (event.rooms || []).length %>)</h3>
+  <div class="pill-list">
+    <% for (const r of (event.rooms || [])) { %>
+      <span class="badge <%= r.is_active ? 'badge-success' : 'badge-muted' %>">
+        <%= r.room_name %>: <%= r.occupied_count %>/<%= r.capacity %> seats<%= r.is_active ? '' : ' (Inactive)' %>
+      </span>
+    <% } %>
+  </div>
+
+  <% if (canManageLogistics && event.status !== 'closed' && event.status !== 'cancelled') { %>
+    <div class="table-wrap">
+      <table class="responsive-table">
+        <thead>
+          <tr>
+            <th>Room Name</th>
+            <th>Capacity</th>
+            <th>Occupied</th>
+            <th>Category Limit</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% for (const r of (event.rooms || [])) { %>
+            <tr>
+              <td data-label="Room Name">
+                <input type="text" class="compact-input js-edit-room-name" data-room-id="<%= r.id %>" value="<%= r.room_name %>" maxlength="120" aria-label="Room name for <%= r.room_name %>">
+              </td>
+              <td data-label="Capacity">
+                <input type="number" class="compact-input js-edit-room-capacity" data-room-id="<%= r.id %>" value="<%= r.capacity %>" min="<%= Math.max(1, Number(r.occupied_count || 0)) %>" max="1000" aria-label="Capacity for <%= r.room_name %>">
+              </td>
+              <td data-label="Occupied"><%= r.occupied_count %> / <%= r.capacity %></td>
+              <td data-label="Category Limit"><%= r.school_category_name || 'Any' %></td>
+              <td data-label="Action">
+                <button type="button" class="btn btn-secondary js-save-room" data-event-id="<%= event.id %>" data-room-id="<%= r.id %>" data-csrf="<%= csrfToken %>">Update Room</button>
+              </td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+    <form id="quick-add-room-form" class="grid-form" data-event-id="<%= event.id %>" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="quick_room_name">Add Room Name</label>
+        <input id="quick_room_name" name="room_name" required maxlength="120" placeholder="e.g. Room 4">
+      </div>
+      <div>
+        <label for="quick_room_capacity">Seat Capacity</label>
+        <input id="quick_room_capacity" name="capacity" type="number" min="1" max="1000" value="46" required>
+      </div>
+      <div>
+        <label for="quick_room_category">Category Restriction</label>
+        <select id="quick_room_category" name="school_category_id">
+          <option value="">Any Category</option>
+          <% for (const cat of categories) { %>
+            <option value="<%= cat.id %>"><%= cat.name %></option>
+          <% } %>
+        </select>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-secondary">+ Add Room</button>
+      </div>
+    </form>
+  <% } %>
 </section>
+
+<% if (canImportInvitations && event.status !== 'closed' && event.status !== 'cancelled') { %>
+  <section class="card reveal">
+    <p class="eyebrow">Bulk Roster Upload (.xlsx / .csv)</p>
+    <h2>Import Invited Teachers from Excel</h2>
+    <p class="muted">
+      Upload an Excel (<code>.xlsx</code>) or CSV file of invited teachers for this county event. Existing teachers match by <strong>TSC Number</strong>, <strong>Email</strong>, or <strong>Full Name + School</strong>; new teachers are registered under matching active county schools and invited automatically.
+    </p>
+    <div class="pill-list">
+      <a href="/api/v1/training-events/<%= event.id %>/invitations/import-template?format=xlsx" class="btn btn-secondary">Download Excel Template (.xlsx)</a>
+      <a href="/api/v1/training-events/<%= event.id %>/invitations/import-template?format=csv" class="btn btn-secondary">Download CSV Template (.csv)</a>
+    </div>
+    <form id="import-invitations-form" class="grid-form" data-event-id="<%= event.id %>" data-csrf="<%= csrfToken %>">
+      <div>
+        <label for="invitation_excel_file">Excel / CSV File</label>
+        <input id="invitation_excel_file" name="file" type="file" accept=".xlsx,.csv" required>
+      </div>
+      <div>
+        <label for="invitation_import_mode">Import Mode</label>
+        <select id="invitation_import_mode" name="mode">
+          <option value="commit">Import &amp; Invite Now</option>
+          <option value="dry_run">Dry Run (Validate Only)</option>
+        </select>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Upload Invited Teachers</button>
+      </div>
+    </form>
+    <div id="import-invitations-result" class="hidden"></div>
+  </section>
+<% } %>
 
 <% if (canWrite && event.status !== 'closed' && event.status !== 'cancelled') { %>
   <section class="card reveal">

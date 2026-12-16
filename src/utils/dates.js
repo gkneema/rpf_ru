@@ -41,6 +41,18 @@ function formatNairobi(input, { includeTime = true } = {}) {
 }
 
 /**
+ * Returns today's calendar date (YYYY-MM-DD) in Africa/Nairobi timezone.
+ */
+function todayNairobiIso(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: config.timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(now);
+}
+
+/**
  * Normalizes pagination query parameters safely.
  */
 function parsePagination(query = {}, defaults = { page: 1, limit: 25, maxLimit: 100 }) {
@@ -54,5 +66,6 @@ function parsePagination(query = {}, defaults = { page: 1, limit: 25, maxLimit: 
 module.exports = {
   toMysqlUtcDatetime,
   formatNairobi,
+  todayNairobiIso,
   parsePagination
 };

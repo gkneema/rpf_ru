@@ -87,23 +87,27 @@ router.get(
     const canProvisional = req.user.permissions.has('dashboard:view_provisional');
     const defaultMode = canOfficial ? 'official' : 'provisional';
 
-    const [userStats, auditStats, counties, categories, targetStats, schoolsRes, teachersRes, analytics] =
-      await Promise.all([
-        query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
-        query('SELECT COUNT(*) AS total_events FROM audit_logs'),
-        countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
-        settingsService.listSchoolCategories({ includeInactive: false }),
-        query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1'),
-        schoolsService.listSchools({ queryParams: { limit: 1 }, allowedCountyIds }),
-        teachersService.listTeachers({ queryParams: { limit: 1 }, allowedCountyIds }),
-        canOfficial || canProvisional
-          ? dashboardService.getDashboardSummary({
-              queryParams: { mode: defaultMode },
-              user: req.user,
-              allowedCountyIds
-            })
-          : Promise.resolve(null)
-      ]);
+    const [userStats, auditStats, counties, categories, targetStats] = await Promise.all([
+      query('SELECT COUNT(*) AS total_users, SUM(is_active = 1) AS active_users FROM users'),
+      query('SELECT COUNT(*) AS total_events FROM audit_logs'),
+      countiesService.listCounties({ allowedCountyIds, includeInactive: false }),
+      settingsService.listSchoolCategories({ includeInactive: false }),
+      query('SELECT COUNT(*) AS active_targets FROM project_targets WHERE is_active = 1')
+    ]);
+
+    const [schoolsRes, teachersRes] = await Promise.all([
+      schoolsService.listSchools({ queryParams: { limit: 1 }, allowedCountyIds }),
+      teachersService.listTeachers({ queryParams: { limit: 1 }, allowedCountyIds })
+    ]);
+
+    const analytics =
+      canOfficial || canProvisional
+        ? await dashboardService.getDashboardSummary({
+            queryParams: { mode: defaultMode },
+            user: req.user,
+            allowedCountyIds
+          })
+        : null;
 
     return res.render('dashboard', {
       title: 'Dashboard · RU RPF',
